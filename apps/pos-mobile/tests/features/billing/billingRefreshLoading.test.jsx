@@ -50,7 +50,6 @@ mock.module('../../../src/hooks/useAppOfflineEntity', () => ({
 mock.module('../../../src/features/billing/hooks/useBillingSales', () => ({ useBillingSales: () => sales }));
 mock.module('../../../src/features/billing/billingApi', () => ({
   billingApi: { sync: (...args) => sync(...args), refresh: async () => {} },
-  fallbackPaymentMethods: [],
 }));
 mock.module('../../../src/features/printing/printingApi', () => ({
   printingApi: { syncPending: async () => {} },

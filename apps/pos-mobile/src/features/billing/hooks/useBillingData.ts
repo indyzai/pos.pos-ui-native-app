@@ -5,7 +5,7 @@ import { usePathname } from 'expo-router';
 import { createScopeKey } from '@indyzai/pos-database';
 import { useBackgroundRefresh } from '@indyzai/pos-ui-native';
 import { printerConfigurationApi } from '../../printing/printerConfigurationApi';
-import { billingApi, fallbackPaymentMethods, type BillingCache } from '../billingApi';
+import { billingApi, type BillingCache } from '../billingApi';
 import { appStorageKeys } from '@indyzai/pos-auth/storage-keys';
 import { useAuthSession } from '@indyzai/pos-auth/session';
 import { useLocalDatabase } from '@indyzai/pos-database/react';
@@ -109,9 +109,7 @@ export function useBillingData(businessTypeOverride?: BillingMode) {
         customers: localCustomers.items
           .map((record) => record.payload)
           .filter((customer) => customer.type === 'CUSTOMER'),
-        paymentMethods: localPaymentMethods.items.length
-          ? localPaymentMethods.items.map((record) => record.payload)
-          : fallbackPaymentMethods,
+        paymentMethods: localPaymentMethods.items.map((record) => record.payload),
         serviceUsers: mergeServiceTechnicians(
           localServiceUsers.items.map((record) => record.payload),
           localCustomers.items.map((record) => record.payload),

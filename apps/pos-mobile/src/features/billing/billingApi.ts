@@ -53,38 +53,6 @@ export type BillingCache = {
   queue: PendingSale[];
   updated?: string;
 };
-export const fallbackPaymentMethods: BillingPaymentMethod[] = [
-  {
-    id: 'cash',
-    name: 'Cash',
-    code: 'CASH',
-    isActive: true,
-    isQuickAccess: true,
-    isBankRelated: false,
-    bankAccountIds: [],
-    bankAccounts: [],
-  },
-  {
-    id: 'upi',
-    name: 'UPI',
-    code: 'UPI',
-    isActive: true,
-    isQuickAccess: true,
-    isBankRelated: true,
-    bankAccountIds: [],
-    bankAccounts: [],
-  },
-  {
-    id: 'card',
-    name: 'Card',
-    code: 'CARD',
-    isActive: true,
-    isQuickAccess: true,
-    isBankRelated: true,
-    bankAccountIds: [],
-    bankAccounts: [],
-  },
-];
 const syncQueue = new SerialQueue();
 const pushQueue = new SerialQueue();
 type SaleOutboxPayload = {
@@ -178,7 +146,7 @@ async function read(c: Context): Promise<BillingCache> {
     ...snapshot,
     products: snapshot.products.filter((product) => product.categoryType !== 'SCRAP'),
     customers: customers.filter((customer) => customer.type === 'CUSTOMER'),
-    paymentMethods: paymentMethods.length ? paymentMethods : fallbackPaymentMethods,
+    paymentMethods,
     serviceUsers,
     productBatches,
     taxRates,
