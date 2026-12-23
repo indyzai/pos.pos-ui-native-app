@@ -96,3 +96,18 @@ test('payment confirmation and card details survive the queued sale payload', ()
   });
   expect(upi.input.details.paymentConfirmed).toBe(true);
 });
+
+test('sale lines keep the server product key and send the tax rate the till charged', () => {
+  const sale = createPendingSale({
+    items: [{ id: 'milk-1l', name: 'Milk 1 L', price: 100, quantity: 1, taxRate: 5 }],
+    payment: 'cash',
+    session: {
+      id: '01a2a2fa-1dee-7327-84ea-730db2ddafa1',
+      counterId: '01a2a2f8-bf46-7e66-b297-b05d31bbb230',
+    },
+    policy: { taxCalculation: 'inclusive', roundOffTotal: false },
+  });
+  expect(sale.input.items[0]).toMatchObject({ productId: 'milk-1l', name: 'Milk 1 L', taxRate: 5 });
+  expect(sale.input.taxInclusive).toBe(true);
+  expect(sale.input.counterSessionId).toBe('01a2a2fa-1dee-7327-84ea-730db2ddafa1');
+});

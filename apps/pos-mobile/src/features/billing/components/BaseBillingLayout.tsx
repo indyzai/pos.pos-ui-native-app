@@ -6,7 +6,7 @@ import {
 } from '@indyzai/feature-billing/domain/productBatches';
 import { belowCostItems, customerDiscount } from '@indyzai/feature-billing/domain/customerPricing';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ShoppingCart } from 'lucide-react-native';
+import { ChevronUp } from 'lucide-react-native';
 import {
   Animated,
   PanResponder,
@@ -18,11 +18,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useBottomNavigation } from '@indyzai/pos-ui-native';
 import { useAppTheme } from '@indyzai/pos-ui-native';
+import { useBottomNavigationClearance } from '@indyzai/pos-ui-native';
 import { AppPressable } from '@indyzai/pos-ui-native';
 import { AppBottomSheetShell } from '@indyzai/pos-ui-native';
-import { CatalogToolbar } from '@indyzai/feature-billing/native/CatalogToolbar';
+import { CatalogToolbar, type CatalogSort } from '@indyzai/feature-billing/native/CatalogToolbar';
 import { OrderCart } from '@indyzai/feature-billing/native/OrderCart';
 import { ProductCatalog } from '@indyzai/feature-billing/native/ProductCatalog';
 import { BarcodeScannerModal } from '@indyzai/pos-scanner-native/modal';
@@ -55,7 +55,6 @@ import { PettyCashDialog } from '@indyzai/feature-billing/native/PettyCashDialog
 import { counterSessionApi } from '../../counter-session/counterSessionApi';
 import { printingApi } from '../../printing/printingApi';
 import { receiptDocument } from '@indyzai/feature-printers/receiptDocument';
-import { BillingSessionStats } from '@indyzai/feature-billing/native/BillingSessionStats';
 import { BillingModeBadge } from '@indyzai/feature-billing/native/BillingModeBadge';
 import { ScrapExchangeDialog } from '@indyzai/feature-billing/native/ScrapExchangeDialog';
 import { canAcceptScrapExchange } from '@indyzai/feature-scrap/permissions';
@@ -116,7 +115,9 @@ export function BaseBillingLayout({
   onOrderResumed,
   onOrderCleared,
 }: BaseBillingLayoutProps) {
-  const { themeColors } = useAppTheme();
+  const { isDark, themeColors } = useAppTheme();
+  const [sort, setSort] = useState<CatalogSort>('default');
+  const dockClearance = useBottomNavigationClearance(0);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [payment, setPayment] = useState<PaymentMethod>('CASH');
@@ -129,7 +130,6 @@ export function BaseBillingLayout({
   const [pettyCashOpen, setPettyCashOpen] = useState(false);
   const [recordingPettyCash, setRecordingPettyCash] = useState(false);
   const [printingReceipt, setPrintingReceipt] = useState(false);
-  const [statsVisible, setStatsVisible] = useState(false);
   const [scrapOpen, setScrapOpen] = useState(false);
   const [scrapProducts, setScrapProducts] = useState<Product[]>([]);
   const [loadingScrapProducts, setLoadingScrapProducts] = useState(false);
@@ -147,12 +147,13 @@ export function BaseBillingLayout({
   const { width, height } = useWindowDimensions();
   const isTablet = width >= 700;
   const isWide = isTablet && width > height;
+  // Large landscape screens keep the order beside the catalogue, as the web app does.
+  const cartDocked = isWide && width >= 1024;
   const sheetTranslateY = useRef(new Animated.Value(0)).current;
   const cartContentTranslateX = useRef(new Animated.Value(0)).current;
   const cartContentAnimating = useRef(false);
   const scanHandled = useRef(false);
-  const { setCenterItem } = useBottomNavigation();
-  const { requestCounterDialog, setFeatureLoading, setFeatureRefresh, setRefreshJob } = useAppHeader();
+  const { requestCounterDialog, setPageHeader, setFeatureLoading, setFeatureRefresh, setRefreshJob } = useAppHeader();
   const auth = useAuthSession();
   const { can } = usePermissions('pos');
 
@@ -286,6 +287,37 @@ export function BaseBillingLayout({
       }),
     [category, search, products],
   );
+
+  const sortedProducts = useMemo(
+    () =>
+      sort === 'default'
+        ? visibleProducts
+        : [...visibleProducts].sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price)),
+    [sort, visibleProducts],
+  );
+  const categories = [
+    'All',
+    ...(mode.showQuickPicks ? ['Quick picks'] : []),
+    ...new Set(products.map((p) => p.category)),
+  ];
+  const categoryCounts = Object.fromEntries(
+    categories
+      .filter((name) => name !== 'Quick picks')
+      .map((name) => [
+        name,
+        name === 'All' ? products.length : products.filter((p) => p.category === name).length,
+      ]),
+  );
+  const cartQuantities = useMemo(() => {
+    const quantities = new Map<string, number>();
+    cart.items.forEach((item) => quantities.set(item.id, (quantities.get(item.id) ?? 0) + item.quantity));
+    return quantities;
+  }, [cart.items]);
+  const removeOne = (product: Product) => {
+    const line = [...cart.items].reverse().find((item) => item.id === product.id);
+    if (line) cart.changeQuantity(line.lineId || line.id, -1);
+  };
+  const cartBarVisible = !isWide && cart.itemCount > 0;
 
   const closeCart = () => {
     cartContentTranslateX.stopAnimation();
@@ -671,15 +703,16 @@ export function BaseBillingLayout({
     }
   };
 
+  // "New" sets the current order aside (it stays under held orders) and starts an empty one.
+  const newSaleRef = useRef<() => void>(() => undefined);
+  newSaleRef.current = () => {
+    if (!cart.items.length) return;
+    void holdCurrentOrder().then((held) => held && showSnackbar('Order held', 'Started a new sale.'));
+  };
   useEffect(() => {
-    setCenterItem({
-      label: 'Cart',
-      icon: ShoppingCart,
-      badge: cart.itemCount,
-      onPress: () => setCartOpen(true),
-    });
-    return () => setCenterItem(null);
-  }, [cart.itemCount, setCenterItem]);
+    setPageHeader({ title: 'New sale', context: mode.label, onNew: () => newSaleRef.current() });
+    return () => setPageHeader((current) => (current?.title === 'New sale' ? undefined : current));
+  }, [mode.label, setPageHeader]);
 
   const pullToRefresh = async () => {
     if (pullRefreshing) return;
@@ -756,11 +789,10 @@ export function BaseBillingLayout({
           }
         >
           <CatalogToolbar
-            categories={[
-              'All',
-              ...(mode.showQuickPicks ? ['Quick picks'] : []),
-              ...new Set(products.map((p) => p.category)),
-            ]}
+            categories={categories}
+            counts={categoryCounts}
+            sort={sort}
+            onSort={setSort}
             search={search}
             category={category}
             onSearch={setSearch}
@@ -771,31 +803,36 @@ export function BaseBillingLayout({
             }}
             scanEnabled={isEnabled('enableBarcodeScanning') && mode.scanByDefault}
             onAddProduct={isEnabled('inventory') && can('billing.create') ? openQuickAdd : undefined}
-            statsVisible={statsVisible}
-            onToggleStats={
-              isEnabled('advancedReporting') ? () => setStatsVisible((value) => !value) : undefined
-            }
             searchPlaceholder={mode.searchPlaceholder}
+            onNewSale={() => newSaleRef.current()}
+            heldCount={heldOrders.orders.length}
+            onHeldOrders={() => {
+              if (isWide) setHeldOrdersOpen(true);
+              else {
+                setCartOpen(true);
+                setCartPage('held-orders');
+              }
+            }}
           />
           {mode.mode !== 'retail' && <BillingModeBadge config={mode} />}
           {headerSlot}
-          {statsVisible && isEnabled('advancedReporting') && (
-            <BillingSessionStats
-              session={auth.session?.organization?.activeSession}
-              pendingSales={billing.data?.cache.queue.length || 0}
-              currencyCode={currencyCode}
-            />
-          )}
           <ProductCatalog
             category={category}
-            products={visibleProducts}
+            products={sortedProducts}
+            quantities={cartQuantities}
+            onRemoveOne={removeOne}
+            onCustomize={(product) => {
+              if (!cartQuantities.get(product.id) && handleProductSelect(product) === false) return;
+              setCartOpen(true);
+            }}
+            extraBottomSpace={cartBarVisible ? 76 : 0}
             onAdd={handleProductSelect}
             defaultTitle={mode.catalogTitle}
             pharmacyMode={pharmacyMode}
             currencyCode={currencyCode}
           />
         </ScrollView>
-        {isWide && cartOpen && (
+        {(cartDocked || (isWide && cartOpen)) && (
           <View style={[s.rightCart, { borderLeftColor: themeColors.outline }]}>
             <OrderCart
               items={cart.items}
@@ -841,7 +878,7 @@ export function BaseBillingLayout({
               }}
               onCheckout={checkout}
               counterClosed={!billingAllowed}
-              onClose={closeCart}
+              onClose={cartDocked ? undefined : closeCart}
               currencyCode={currencyCode}
               scrapValue={scrapExchange?.total}
               onScrap={
@@ -853,13 +890,49 @@ export function BaseBillingLayout({
           </View>
         )}
       </View>
-      {isWide && !cartOpen && (
+      {isWide && !cartDocked && !cartOpen && (
         <AppPressable onPress={() => setCartOpen(true)} style={s.wideCart}>
           <Text style={s.wideCartIcon}>🛒</Text>
           <Text style={s.wideCartText}>
             {cart.itemCount ? `${cart.itemCount} · ${formatCurrency(cart.total, currencyCode, 0)}` : 'Cart'}
           </Text>
         </AppPressable>
+      )}
+      {cartBarVisible && (
+        <View
+          style={[
+            s.cartBar,
+            {
+              bottom: dockClearance,
+              backgroundColor: themeColors.surface,
+              borderColor: themeColors.outlineMuted,
+            },
+          ]}
+        >
+          <AppPressable
+            accessibilityLabel={`Open order: ${cart.itemCount} items`}
+            onPress={() => setCartOpen(true)}
+            style={[s.cartBarToggle, { backgroundColor: themeColors.surfaceMuted }]}
+          >
+            <ChevronUp size={20} color={themeColors.textSecondary} />
+          </AppPressable>
+          <View style={s.cartBarSummary}>
+            <Text style={{ color: themeColors.textSecondary, fontSize: 12 }}>
+              {cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'}
+            </Text>
+            <Text style={[s.cartBarTotal, { color: themeColors.text }]}>
+              {formatCurrency(cart.total, currencyCode, 0)}
+            </Text>
+          </View>
+          <AppPressable
+            onPress={() => setCartOpen(true)}
+            style={[s.cartBarNext, { backgroundColor: themeColors.primary }]}
+          >
+            <Text style={[s.cartBarNextText, { color: isDark ? themeColors.background : '#FFFFFF' }]}>
+              Next
+            </Text>
+          </AppPressable>
+        </View>
       )}
       <AppBottomSheetShell
         visible={!isWide && cartOpen}
@@ -965,6 +1038,8 @@ export function BaseBillingLayout({
                   itemCount={cart.itemCount}
                   initialMethod={payment}
                   paymentMethods={paymentMethods}
+                  branchId={auth.session?.organization?.activeSession?.branchId}
+                  counterId={auth.session?.organization?.activeSession?.counterId}
                   currencyCode={currencyCode}
                   submitting={submitting}
                   onClose={() => !submitting && replaceCartPage('cart')}
@@ -1034,6 +1109,8 @@ export function BaseBillingLayout({
         itemCount={cart.itemCount}
         initialMethod={payment}
         paymentMethods={paymentMethods}
+        branchId={auth.session?.organization?.activeSession?.branchId}
+        counterId={auth.session?.organization?.activeSession?.counterId}
         currencyCode={currencyCode}
         submitting={submitting}
         onClose={() => !submitting && setCheckoutOpen(false)}
@@ -1118,6 +1195,31 @@ const s = StyleSheet.create({
     borderLeftColor: '#C3C6CF',
   },
   content: { flexGrow: 1 },
+  cartBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    elevation: 8,
+  },
+  cartBarToggle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  cartBarSummary: { flex: 1 },
+  cartBarTotal: { fontSize: 22, fontWeight: '800' },
+  cartBarNext: {
+    minWidth: 130,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cartBarNextText: { fontSize: 16, fontWeight: '700' },
   wideCart: {
     position: 'absolute',
     right: 28,

@@ -48,7 +48,7 @@ mock.module(`${shared}/theme/ThemeProvider`, () => ({
   }),
 }));
 const { AppHeader } = await import(`${shared}/layout/AppHeader`);
-test('a combined sync control replaces the separate online control in the header', async () => {
+test('sync is reached from the account menu, not a header button', async () => {
   let view,
     opened = 0;
   const props = {
@@ -69,23 +69,24 @@ test('a combined sync control replaces the separate online control in the header
     onSettings: () => {},
     onLogout: () => {},
   };
+  const menuItem = () =>
+    view.root.findAll((node) => node.props.label?.startsWith?.('Sync jobs') && node.props.onPress)[0];
   await act(async () => {
-    view = create(<AppHeader {...props} syncNotification={React.createElement('CombinedSyncIndicator')} />);
+    view = create(
+      <AppHeader
+        {...props}
+        syncPanel={({ open }) => (open ? React.createElement('SyncPanel') : null)}
+      />,
+    );
   });
-  expect(view.root.findAllByType('CombinedSyncIndicator')).toHaveLength(1);
   expect(view.root.findAllByType('Wifi')).toHaveLength(0);
-  expect(
-    view.root
-      .findAllByType('AppPressable')
-      .some((node) => node.props.accessibilityLabel?.includes('mutations pending')),
-  ).toBe(false);
-  // Existing callers without a custom combined control keep their storage action.
+  expect(view.root.findAllByType('SyncPanel')).toHaveLength(0);
+  expect(menuItem().props.label).toBe('Sync jobs · 2 pending');
+  await act(async () => menuItem().props.onPress());
+  expect(view.root.findAllByType('SyncPanel')).toHaveLength(1);
+  // Callers without a sync view keep their pending-sync action.
   await act(async () => view.update(<AppHeader {...props} />));
-  expect(view.root.findAllByType('Wifi')).toHaveLength(1);
-  const status = view.root
-    .findAllByType('AppPressable')
-    .find((node) => node.props.accessibilityLabel?.includes('mutations pending'));
-  await act(async () => status.props.onPress());
+  await act(async () => menuItem().props.onPress());
   expect(opened).toBe(1);
   await act(async () => view.unmount());
 });

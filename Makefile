@@ -5,7 +5,7 @@
 COMPOSE ?= podman compose
 INFRA_DIR ?= $(firstword $(wildcard ../../indyzai.infra ../indyzai.infra) ../../indyzai.infra)
 -include $(INFRA_DIR)/.env
-export PUBLIC_HOST HOST_BIND
+export PUBLIC_HOST HOST_BIND GATEWAY_DOMAIN
 HOST := $(or $(PUBLIC_HOST),localhost)
 .PHONY: submodules up dev down logs ps
 submodules:

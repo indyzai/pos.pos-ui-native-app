@@ -37,7 +37,7 @@ mock.module('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 20, bottom: 34, left: 0, right: 0 }),
 }));
 mock.module('lucide-react-native', () =>
-  Object.fromEntries(['CircleOff', 'Menu', 'X', 'ChevronDown', 'Check'].map((name) => [name, () => null])),
+  Object.fromEntries(['CircleOff', 'Menu', 'Ellipsis', 'X', 'ChevronDown', 'Check'].map((name) => [name, () => null])),
 );
 const shared = '../../../../../vendor/pos-ui-shared/packages-native/ui-native/src';
 mock.module(`${shared}/theme/ThemeProvider`, () => ({

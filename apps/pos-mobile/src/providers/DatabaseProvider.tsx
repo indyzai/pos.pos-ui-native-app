@@ -49,12 +49,6 @@ const domainHandlers = createNativeDomainHandlers({
 
 const logger = createLogger('Database:store');
 
-/** Set EXPO_PUBLIC_OFFLINE_PUSH=1 when this deployment's GraphQL endpoint is the Go offline API. */
-const offlinePush =
-  process.env.EXPO_PUBLIC_OFFLINE_PUSH === '1'
-    ? { priceListId: async () => (await kvStore.get('offline.priceListId')) ?? '' }
-    : undefined;
-
 export function DatabaseProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session, initializing: authInitializing } = useAuthSession();
@@ -201,7 +195,6 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
             getSession={getActiveAuthSession}
             request={requestPos}
             tableHandlers={domainHandlers}
-            offlinePush={offlinePush}
             afterSaleAcknowledged={async (database, sale, bill, jobId) => {
               await acknowledgeCheckout(database, sale);
               await queueWaybillAfterSale(database, sale, bill, jobId);

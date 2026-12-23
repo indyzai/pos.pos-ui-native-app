@@ -3,10 +3,13 @@ import { test, expect, surfaceOf, openPage } from '../support/app';
 const shared = [
   ['/inventory', /Inventory/],
   ['/customers', /Customers|Contacts/],
-  ['/purchases', /Purchases/],
-  ['/reports', /Reports/],
   ['/printers', /Printers/],
   ['/shifts', /Shift/],
+] as const;
+// Not part of the store POS: purchasing, reports and logistics belong to the admin and web apps.
+const management = [
+  ['/purchases', /Purchases/],
+  ['/reports', /Reports/],
   ['/waybills', /Waybill/],
   ['/scrap', /Scrap/],
 ] as const;
@@ -14,15 +17,15 @@ const native = [
   ['/orders', /Orders/],
   ['/settings', /Settings/],
   ['/profile', /Profile/],
-  ['/transfers', /Stock transfers|Stock Transfers/],
   ['/inventory-reconciliation', /Stock count|Stock Count|Reconciliation/],
+] as const;
+const admin = [
+  ['/transfers', /Stock transfers|Stock Transfers/],
   ['/shipping-bills', /Shipping/],
   ['/scrap-purchases', /Purchases/],
   ['/scrap-sales', /Sales/],
   ['/scrap-categories', /Categories/],
   ['/scrap-vendors', /Vendors/],
-] as const;
-const admin = [
   ['/branches', /Branches/],
   ['/counters', /Counters/],
   ['/tables', /Tables/],
@@ -54,6 +57,7 @@ const react = [
 
 for (const [group, routes] of [
   ['shared', shared],
+  ['management', management],
   ['native', native],
   ['admin', admin],
   ['react', react],
@@ -62,7 +66,8 @@ for (const [group, routes] of [
     test(`${group}: ${path} loads and survives reload`, async ({ page, baseURL }, info) => {
       const surface = surfaceOf(info);
       test.skip(
-        (group === 'native' && surface === 'react') ||
+        (group === 'management' && surface === 'pos') ||
+          (group === 'native' && surface === 'react') ||
           (group === 'admin' && surface !== 'admin') ||
           (group === 'react' && surface !== 'react'),
         'Different application route',

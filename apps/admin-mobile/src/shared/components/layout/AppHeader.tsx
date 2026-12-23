@@ -16,7 +16,7 @@ export function AppHeader(props: Props) {
   return (
     <SharedAppHeader
       {...props}
-      syncNotification={(state) => <FailedJobCorrections {...state} />}
+      syncPanel={(state) => <FailedJobCorrections {...state} />}
       variant="admin"
       authApi={authApi}
       OpenCounterSessionDialog={OpenCounterSessionDialog}

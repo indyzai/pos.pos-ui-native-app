@@ -19,7 +19,7 @@ try {
   );
   await context.addInitScript(() => localStorage.setItem('indyz.admin.api-environment.v1', 'production'));
   await page.goto(`${baseURL}/login`, { timeout: 60000 });
-  await page.getByLabel('Email or mobile number', { exact: true }).fill(manifest.registration.email);
+  await page.getByLabel('Email', { exact: true }).fill(manifest.registration.email);
   await page.getByLabel('Password', { exact: true }).fill(manifest.registration.password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect

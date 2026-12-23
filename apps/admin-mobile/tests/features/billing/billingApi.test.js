@@ -236,21 +236,21 @@ test('failed upload retains sale and reuses offlineId', async () => {
   expect((await billingApi.load()).cache.queue[0].id).toBe(id);
   let clientId;
   globalThis.fetch = async (url, options) => {
-    if (options.body) {
-      const batch = JSON.parse(options.body);
-      expect(batch.jobs).toHaveLength(1);
-      expect(batch.jobs[0].input.newBillData.offlineId).toBe(id);
-      clientId = batch.jobs[0].id;
-      return { ok: true, json: async () => ({ jobs: [{ id: '501', clientId, status: 'pending' }] }) };
+    const { query, variables } = JSON.parse(options.body);
+    const reply = (data) => ({ ok: true, json: async () => ({ data }) });
+    if (query.includes('submitJobs')) {
+      expect(variables.jobs).toHaveLength(1);
+      expect(variables.jobs[0].input.newBillData.offlineId).toBe(id);
+      clientId = variables.jobs[0].id;
+      return reply({ submitJobs: { jobs: [{ id: '501', clientId, status: 'pending' }] } });
     }
-    expect(String(url)).toContain('/sync/jobs?ids=501');
+    expect(variables.ids).toEqual(['501']);
     expect((await billingApi.load()).cache.queue[0].id).toBe(id);
-    return {
-      ok: true,
-      json: async () => ({
+    return reply({
+      jobStatuses: {
         jobs: [{ id: '501', clientId, status: 'completed', result: { data: { saveBill: { id: '99' } } } }],
-      }),
-    };
+      },
+    });
   };
   await billingApi.sync();
   expect((await billingApi.load()).cache.queue).toHaveLength(0);

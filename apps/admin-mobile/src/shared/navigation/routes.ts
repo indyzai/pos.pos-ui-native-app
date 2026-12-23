@@ -16,7 +16,6 @@ import {
   Tags,
   Truck,
   UserRoundCog,
-  ChartPie,
   ClipboardCheck,
   Package,
   Printer,
@@ -24,6 +23,8 @@ import {
   ReceiptText,
   Settings,
   Users,
+  ChartColumn,
+  Tag,
 } from 'lucide-react-native';
 import { type Entitlement, hasEntitlement } from '@indyzai/pos-permissions';
 
@@ -55,20 +56,11 @@ export function visibleNavigationItems(
   });
 }
 
-export const primaryNavigationItems: AppNavigationItem[] = [
-  { label: 'Reports', icon: ChartPie, href: '/reports', entitlement: 'reports.view' },
-  { label: 'Inventory', icon: Package, href: '/inventory', entitlement: 'inventory.view' },
-];
-
-export const orderNavigationItem: AppNavigationItem = {
-  label: 'Orders',
-  icon: ReceiptText,
-  href: '/orders',
-  entitlement: 'reports.view',
-};
-
 const modulePages: AppNavigationItem[] = [
-  orderNavigationItem,
+  { label: 'Products', icon: Package, href: '/inventory', entitlement: 'inventory.view' },
+  { label: 'Reports', icon: ChartColumn, href: '/reports', entitlement: 'reports.view' },
+  { label: 'Users', icon: Users, href: '/team', entitlement: 'organization.manage' },
+  { label: 'Orders', icon: ReceiptText, href: '/orders', entitlement: 'reports.view' },
   { label: 'Printers', icon: Printer, href: '/printers', entitlement: 'organization.manage' },
   {
     label: 'Vendors',
@@ -138,34 +130,62 @@ const modulePages: AppNavigationItem[] = [
     href: '/purchases',
     entitlement: 'purchases.view',
   },
-  { label: 'Contacts', icon: Users, href: '/customers', entitlement: 'organization.manage' },
-  { label: 'Catalog setup', icon: Tags, href: '/catalog-setup', entitlement: 'organization.manage' },
-  { label: 'Settings', icon: Settings, href: '/settings', entitlement: 'organization.manage' },
+  { label: 'Customers', icon: Users, href: '/customers', entitlement: 'organization.manage' },
+  { label: 'Catalog', icon: Tag, href: '/catalog-setup', entitlement: 'organization.manage' },
+  { label: 'General', icon: Settings, href: '/settings', entitlement: 'organization.manage' },
 ];
 
-const module = (label: string, icon: LucideIcon, paths: string[]): AppNavigationItem => {
-  const children = paths.flatMap((path) => modulePages.filter((item) => String(item.href) === path));
-  return { label, icon, href: children[0].href, children };
-};
-const scrapModule = module('Scrap', Recycle, [
-  '/scrap',
-  '/scrap-purchases',
-  '/scrap-sales',
-  '/scrap-categories',
-  '/scrap-vendors',
+const page = (path: string) => modulePages.filter((item) => String(item.href) === path);
+const group = (label: string, icon: LucideIcon, children: AppNavigationItem[]): AppNavigationItem => ({
+  label,
+  icon,
+  href: children[0].href,
+  children,
+});
+const pages = (paths: string[]) => paths.flatMap(page);
+const scrapModule = group(
+  'Scrap',
+  Recycle,
+  pages(['/scrap', '/scrap-purchases', '/scrap-sales', '/scrap-categories', '/scrap-vendors']),
+);
+const sales = group('Sales', ReceiptText, pages(['/orders', '/shifts']));
+const inventory = group('Inventory', Package, [
+  ...pages(['/inventory', '/inventory-reconciliation', '/transfers', '/waybills', '/shipping-bills']),
+  scrapModule,
 ]);
-const operationsModule = module('Operations', ReceiptText, ['/orders', '/purchases', '/shifts']);
-operationsModule.children = [...(operationsModule.children ?? []), scrapModule];
+const customers = page('/customers')[0];
+const reports = page('/reports')[0];
+const settings = group(
+  'Settings',
+  Settings,
+  pages([
+    '/settings',
+    '/team',
+    '/branches',
+    '/counters',
+    '/tables',
+    '/staff-assignments',
+    '/printers',
+    '/payment-methods',
+    '/bank-accounts',
+  ]),
+);
 
+/** The web app's menu with Reports moved first: the tablet sidebar and the phone's More sheet. */
 export const moreNavigationItems: AppNavigationItem[] = [
-  module('Masters', Users, ['/customers', '/catalog-setup', '/payment-methods', '/bank-accounts']),
-  operationsModule,
-  module('Logistics', Truck, ['/transfers', '/inventory-reconciliation', '/waybills', '/shipping-bills']),
-  module('Management', Building2, ['/branches', '/counters', '/tables', '/staff-assignments', '/printers']),
-  ...modulePages.filter((item) => item.href === '/settings'),
+  reports,
+  sales,
+  ...page('/catalog-setup'),
+  inventory,
+  ...page('/purchases'),
+  customers,
+  settings,
 ];
 
-export const tabletNavigationItems = [...primaryNavigationItems, ...moreNavigationItems];
+/** The destinations in the phone's bottom dock, as on the web. */
+export const primaryNavigationItems: AppNavigationItem[] = [reports, sales, inventory, customers];
+
+export const tabletNavigationItems = moreNavigationItems;
 
 export function isNavigationItemActive(pathname: string, href: Href): boolean {
   const target = typeof href === 'string' ? href : href.pathname;

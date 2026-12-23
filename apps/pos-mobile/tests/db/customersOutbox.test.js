@@ -8,6 +8,8 @@ import { createTeamApi } from '@indyzai/feature-organization/team-api';
 import { resolveTableMutation } from '@indyzai/pos-database/table-mutations';
 import { createTableMutation } from '@indyzai/pos-database/table-mutations';
 import { createCustomersApi } from '@indyzai/feature-customers';
+import { registerNativeRefresh } from '@indyzai/pos-sync-native/refresh';
+import { applyRefreshBatch } from '@indyzai/pos-database/refresh';
 
 async function withApi(work, loginFailure = false) {
   Dexie.dependencies.indexedDB = indexedDB;
@@ -21,7 +23,7 @@ async function withApi(work, loginFailure = false) {
   let calls = [];
   let token = 'token';
   let response = async (query) =>
-    query.includes('saveParty') ? { saveParty: { id: '42', name: 'Customer' } } : { parties: [] };
+    ({ saveParty: { id: '42', name: 'Customer' } });
   const team = createTeamApi({
     getContext: () => ({ database, scope: createScopeKey(database.scope), tenant: 't', token }),
     request: async () => {
@@ -46,9 +48,34 @@ async function withApi(work, loginFailure = false) {
       return response(query);
     },
   });
+  // Stands in for the app's refresh worker: applies the server's customers snapshot.
+  let snapshot = [];
+  let revision = 0;
+  const unregister = registerNativeRefresh(database, {
+    stop() {},
+    requestRefresh() {},
+    async syncNow() {
+      revision += 1;
+      const node = { key: 'pos.customers', partitionKey: '-', resourceKey: 'customers' };
+      const marker = {
+        nodeKey: node.key,
+        partitionKey: node.partitionKey,
+        appliedRevision: String(revision),
+        serverUpdatedAt: new Date(revision).toISOString(),
+      };
+      await applyRefreshBatch(
+        database,
+        { node, marker, mode: 'snapshot', rows: snapshot, deletedIds: [] },
+        new AbortController().signal,
+      );
+    },
+  });
   try {
     await work({
       api,
+      setSnapshot: (rows) => {
+        snapshot = rows;
+      },
       database,
       calls,
       setResponse: (fn) => {
@@ -59,6 +86,7 @@ async function withApi(work, loginFailure = false) {
       },
     });
   } finally {
+    unregister();
     await database.close();
     await Dexie.delete(name);
   }
@@ -100,8 +128,8 @@ test('customer creation is local-only and its server ID resolves dependent sale 
 });
 
 test('startup sync does not create mutations for cached server customers', async () => {
-  await withApi(async ({ api, database, calls, setResponse }) => {
-    setResponse(async () => ({ parties: [{ id: '42', name: 'Existing customer', type: 'CUSTOMER' }] }));
+  await withApi(async ({ api, database, calls, setSnapshot }) => {
+    setSnapshot([{ id: '42', name: 'Existing customer' }]);
     await api.sync();
     const customers = database.collection('customers');
     const list = customers.list.bind(customers);
@@ -116,19 +144,16 @@ test('startup sync does not create mutations for cached server customers', async
   });
 });
 
-test('refresh keeps all party types in the local customers table without queuing creates', async () => {
-  await withApi(async ({ api, database, calls, setResponse }) => {
-    setResponse(async () => ({
-      parties: [
-        { id: '42', name: 'Customer', type: 'customer' },
-        { id: '43', name: 'Supplier', type: 'supplier' },
-      ],
-    }));
+test('refresh brings in server customers and keeps other contact types without queuing creates', async () => {
+  await withApi(async ({ api, database, setSnapshot, setResponse }) => {
+    await api.create({ name: 'Supplier', type: 'SUPPLIER' });
+    setResponse(async () => ({ saveParty: { id: '43', name: 'Supplier', type: 'SUPPLIER' } }));
+    await api.pushPending();
+    setSnapshot([{ id: '42', name: 'Customer' }]);
     await api.sync();
     const rows = await database.collection('customers').list();
     expect(rows.map((row) => row.payload.type).sort()).toEqual(['CUSTOMER', 'SUPPLIER']);
-    expect(calls[0].variables).toEqual({ skip: 0, take: 200 });
-    expect(await database.collection('sync_outbox').list()).toHaveLength(0);
+    expect(await database.collection('sync_outbox').list()).toHaveLength(1);
   });
 });
 
@@ -140,7 +165,6 @@ test('network failure retains a retryable customer mutation and refresh preserve
     });
     await expect(api.pushPending()).rejects.toThrow('Offline');
     expect((await database.collection('sync_outbox').list())[0].syncStatus).toBe('PENDING');
-    setResponse(async () => ({ parties: [] }));
     await api.sync();
     expect((await database.collection('customers').get(customer.id)).payload.name).toBe('Customer');
   });

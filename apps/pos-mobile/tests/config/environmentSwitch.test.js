@@ -25,7 +25,7 @@ test('environment command selects either profile and preserves unrelated working
       expect(result).toContain('EXPO_PUBLIC_OTHER_SETTING=keep');
       expect(result.match(/^EXPO_PUBLIC_POS_API_URL=/gm)).toHaveLength(1);
       expect(result).toContain(
-        profile === 'local' ? 'http://localhost:3501/api/graphql' : 'https://api.indyzai.com/pos/api/graphql',
+        profile === 'local' ? 'https://api.indyzai.local/pos/graphql' : 'https://api.indyzai.com/pos/api/graphql',
       );
     }
     expect(() =>

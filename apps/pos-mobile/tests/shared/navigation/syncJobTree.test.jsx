@@ -8,6 +8,20 @@ mock.module('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   StyleSheet: { create: (styles) => styles },
 }));
+mock.module('lucide-react-native', () =>
+  Object.fromEntries(
+    [
+      'AlertCircle',
+      'CheckCircle2',
+      'ChevronDown',
+      'ChevronRight',
+      'Clock3',
+      'LoaderCircle',
+      'Wifi',
+      'WifiOff',
+    ].map((name) => [name, name]),
+  ),
+);
 mock.module('@indyzai/pos-ui-native', () => ({
   AppPressable: 'AppPressable',
   useAppTheme: () => ({
@@ -60,7 +74,7 @@ test('native job tree expands and collapses branches and preserves retry/correct
     );
   });
   expect(view.root.findAllByProps({ testID: 'sync-job-product' })).toHaveLength(2);
-  await act(async () => button(view, 'Retry unchanged').props.onPress());
+  await act(async () => button(view, 'Manual retry').props.onPress());
   expect(retried).toEqual(['sale']);
   await act(async () => button(view, 'Edit and retry').props.onPress());
   expect(edited).toEqual(['sale']);

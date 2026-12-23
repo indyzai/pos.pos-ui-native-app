@@ -2,28 +2,28 @@ import { expect, mock, test } from 'bun:test';
 const iconNames = [
   'ArrowLeftRight',
   'Building2',
+  'ChartColumn',
+  'ClipboardCheck',
   'CreditCard',
   'FileText',
   'History',
   'Landmark',
   'Monitor',
+  'Package',
   'PackageMinus',
   'PackagePlus',
+  'Printer',
+  'ReceiptText',
   'Recycle',
+  'Settings',
+  'ShoppingBag',
+  'ShoppingCart',
   'Table2',
+  'Tag',
   'Tags',
   'Truck',
   'UserRoundCog',
-  'Warehouse',
-  'ChartPie',
-  'ClipboardCheck',
-  'Package',
-  'Printer',
-  'ShoppingBag',
-  'ReceiptText',
-  'Settings',
   'Users',
-  'LayoutGrid',
 ];
 mock.module('lucide-react-native', () => Object.fromEntries(iconNames.map((name) => [name, () => null])));
 const pos = await import('../../../src/shared/navigation/routes');
@@ -35,73 +35,80 @@ const { isNavigationGroupActive } = await import(
 const flags = resolveFeatureToggles({ businessType: 'RESTAURANT' });
 
 const leaves = (items) => items.flatMap((item) => (item.children ? leaves(item.children) : [item]));
-test('web-style groups expose every destination once, including nested Scrap pages', () => {
+const inventoryOf = (items) => items.find((item) => item.label === 'Inventory');
+const scrapOf = (items) => inventoryOf(items).children.find((item) => item.label === 'Scrap');
+
+test('both menus follow the web order and expose every destination once', () => {
+  expect(pos.moreNavigationItems.map((item) => item.label)).toEqual([
+    'New sale',
+    'Sales',
+    'Inventory',
+    'Customers',
+    'Settings',
+  ]);
+  expect(admin.moreNavigationItems.map((item) => item.label)).toEqual([
+    'Reports',
+    'Sales',
+    'Catalog',
+    'Inventory',
+    'Purchases',
+    'Customers',
+    'Settings',
+  ]);
+  expect(pos.primaryNavigationItems.map((item) => item.label)).toEqual([
+    'New sale',
+    'Sales',
+    'Inventory',
+    'Customers',
+  ]);
   for (const routes of [pos, admin]) {
     const paths = leaves(routes.moreNavigationItems).map((item) => String(item.href));
     expect(new Set(paths).size).toBe(paths.length);
-    expect(routes.moreNavigationItems.map((item) => item.label)).toEqual([
-      'Masters',
-      'Operations',
-      'Logistics',
-      'Management',
-      'Settings',
-    ]);
-    expect(
-      routes.moreNavigationItems.find((item) => item.label === 'Logistics').children.map((item) => item.href),
-    ).toEqual(['/transfers', '/inventory-reconciliation', '/waybills', '/shipping-bills']);
-    const scrap = routes.moreNavigationItems
-      .find((item) => item.label === 'Operations')
-      .children.find((item) => item.label === 'Scrap');
-    expect(scrap.children.map((item) => item.href)).toEqual([
-      '/scrap',
-      '/scrap-purchases',
-      '/scrap-sales',
-      '/scrap-categories',
-      '/scrap-vendors',
-    ]);
   }
+  expect(scrapOf(admin.moreNavigationItems).children.map((item) => item.href)).toEqual([
+    '/scrap',
+    '/scrap-purchases',
+    '/scrap-sales',
+    '/scrap-categories',
+    '/scrap-vendors',
+  ]);
 });
 test('permissions and flags filter nested pages and remove empty groups', () => {
   const cashier = pos.navigationItemsForRole(pos.moreNavigationItems, 'cashier', flags);
   expect(leaves(cashier).some((item) => ['/scrap', '/bank-accounts', '/waybills'].includes(item.href))).toBe(
     false,
   );
-  const manager = pos.navigationItemsForRole(pos.moreNavigationItems, 'manager', {
-    ...flags,
-    stockTransfers: false,
-    scrap: false,
-    waybills: false,
-  });
+  const manager = admin.visibleNavigationItems(
+    admin.moreNavigationItems,
+    { ...flags, stockTransfers: false, scrap: false, waybills: false },
+    'admin',
+    'admin',
+  );
   expect(leaves(manager).some((item) => ['/scrap', '/transfers', '/waybills'].includes(item.href))).toBe(
     false,
   );
-  const logistics = manager.find((item) => item.label === 'Logistics');
-  expect(logistics.children.map((item) => item.href)).toEqual(['/inventory-reconciliation']);
-  expect(logistics.href).toBe('/inventory-reconciliation');
-  const management = admin
+  expect(inventoryOf(manager).href).toBe('/inventory');
+  const settings = admin
     .visibleNavigationItems(admin.moreNavigationItems, { ...flags, multiBranch: false }, 'admin', 'admin')
-    .find((item) => item.label === 'Management');
-  expect(management.children.some((item) => item.href === '/branches')).toBe(false);
-  expect(management.children.some((item) => item.href === '/tables')).toBe(true);
+    .find((item) => item.label === 'Settings');
+  expect(settings.children.some((item) => item.href === '/branches')).toBe(false);
+  expect(settings.children.some((item) => item.href === '/tables')).toBe(true);
 });
-test('a deeply nested destination keeps its top-level group active', () => {
-  const operations = pos.moreNavigationItems.find((item) => item.label === 'Operations');
-  expect(
-    isNavigationGroupActive(operations, (href) => pos.isNavigationItemActive('/scrap-sales', href)),
-  ).toBe(true);
-  expect(isNavigationGroupActive(operations, (href) => pos.isNavigationItemActive('/customers', href))).toBe(
-    false,
-  );
+test('a destination inside a group keeps the group active', () => {
+  const inventory = inventoryOf(admin.moreNavigationItems);
+  const active = (path) => (href) => admin.isNavigationItemActive(path, href);
+  expect(isNavigationGroupActive(inventory, active('/scrap-sales'))).toBe(true);
+  expect(isNavigationGroupActive(inventory, active('/customers'))).toBe(false);
 });
 
 test('route guards allow every enabled module tab instead of redirecting non-first tabs', () => {
   const posItems = pos.navigationItemsForRole(
-    [...pos.primaryNavigationItems, ...pos.moreNavigationItems, pos.reportNavigationItem],
+    [...pos.primaryNavigationItems, ...pos.moreNavigationItems],
     'manager',
     flags,
   );
   const adminItems = admin.visibleNavigationItems(
-    [...admin.primaryNavigationItems, ...admin.moreNavigationItems, admin.orderNavigationItem],
+    [...admin.primaryNavigationItems, ...admin.moreNavigationItems],
     flags,
     'admin',
     'admin',
@@ -116,7 +123,7 @@ test('route guards allow every enabled module tab instead of redirecting non-fir
     expect(routes.isNavigationRouteAllowed('/not-a-route', items)).toBe(false);
     expect(routes.isNavigationRouteAllowed('/bank-accounts-unrelated', items)).toBe(false);
   }
-  expect(pos.isNavigationRouteAllowed('/shipping-bills', posItems)).toBe(true);
+  expect(pos.isNavigationRouteAllowed('/inventory-reconciliation', posItems)).toBe(true);
   expect(admin.isNavigationRouteAllowed('/staff-assignments', adminItems)).toBe(true);
 });
 test('route guards still reject tabs hidden by permissions or business features', () => {
@@ -154,14 +161,27 @@ test('stock transfer tabs and routes require multiple distinct branches', () => 
   expect(applyBranchAvailability({ ...flags, multiBranch: false }, multiple).stockTransfers).toBe(false);
 });
 
-test('Admin retains operational oversight and setup while POS hides business setup', () => {
+test('POS keeps counter work and Admin keeps management', () => {
   const posItems = pos.navigationItemsForRole(pos.moreNavigationItems, 'manager', flags);
   const adminItems = admin.visibleNavigationItems(admin.moreNavigationItems, flags, 'admin', 'admin');
-  for (const route of ['/shipping-bills', '/scrap-purchases', '/scrap-sales', '/shifts', '/purchases']) {
-    expect(pos.isNavigationRouteAllowed(route, posItems)).toBe(true);
-    expect(admin.isNavigationRouteAllowed(route, adminItems)).toBe(true);
-  }
+  expect(leaves(posItems).map((item) => item.href)).toEqual([
+    '/billing',
+    '/orders',
+    '/shifts',
+    '/inventory',
+    '/inventory-reconciliation',
+    '/customers',
+    '/settings',
+    '/printers',
+  ]);
   for (const route of [
+    '/purchases',
+    '/reports',
+    '/transfers',
+    '/waybills',
+    '/shipping-bills',
+    '/scrap',
+    '/scrap-sales',
     '/payment-methods',
     '/bank-accounts',
     '/branches',
@@ -172,8 +192,6 @@ test('Admin retains operational oversight and setup while POS hides business set
     expect(pos.isNavigationRouteAllowed(route, posItems)).toBe(false);
     expect(admin.isNavigationRouteAllowed(route, adminItems)).toBe(true);
   }
-  expect(pos.isNavigationRouteAllowed('/printers', posItems)).toBe(true);
-  expect(admin.isNavigationRouteAllowed('/printers', adminItems)).toBe(true);
 });
 
 test('Admin exposes every implemented module when its role and business features allow it', () => {
@@ -203,12 +221,12 @@ test('Admin exposes every implemented module when its role and business features
     '/purchases',
     '/printers',
     '/settings',
+    '/team',
   ];
   for (const path of paths) expect(admin.isNavigationRouteAllowed(path, items)).toBe(true);
   expect(items.filter((item) => item.children).map((item) => item.label)).toEqual([
-    'Masters',
-    'Operations',
-    'Logistics',
-    'Management',
+    'Sales',
+    'Inventory',
+    'Settings',
   ]);
 });

@@ -59,7 +59,7 @@ export async function refreshOrganizationDetails(
     organization(id: $id) {
       id name domain
       activeSession {
-        id counterId branchId status sessionNumber openedAt openingBalance expectedBalance
+        id counterId branchId status sessionNumber openedAt openingBalance
         salesSummary { cash card upi scrap miscIncome miscExpense totalSales }
       }
       config { businessType logoUrl primaryColor timezone language currency taxId features }

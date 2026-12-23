@@ -24,7 +24,6 @@ import {
   isNavigationRouteAllowed,
   navigationItemsForRole,
   primaryNavigationItems,
-  reportNavigationItem,
   resolveStoreAccessRole,
 } from '../shared/navigation/routes';
 
@@ -94,7 +93,7 @@ function RootNavigator() {
       const allowed = isNavigationRouteAllowed(
         normalizedPath,
         navigationItemsForRole(
-          [...primaryNavigationItems, ...moreNavigationItems, reportNavigationItem],
+          [...primaryNavigationItems, ...moreNavigationItems],
           role,
           flags,
         ),

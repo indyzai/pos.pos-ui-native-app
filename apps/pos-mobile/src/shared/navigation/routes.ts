@@ -1,24 +1,13 @@
 import type { Href } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
 import {
-  ArrowLeftRight,
-  CreditCard,
-  FileText,
-  History,
-  Landmark,
-  PackageMinus,
-  PackagePlus,
-  Recycle,
-  Tags,
-  Truck,
-  ChartPie,
   ClipboardCheck,
-  LayoutGrid,
+  History,
   Package,
   Printer,
-  ShoppingBag,
   ReceiptText,
   Settings,
+  ShoppingCart,
   Users,
 } from 'lucide-react-native';
 import { type Entitlement, hasEntitlement } from '@indyzai/pos-permissions';
@@ -54,84 +43,50 @@ export function navigationItemsForRole(
   });
 }
 
-export const primaryNavigationItems: AppNavigationItem[] = [
-  { label: 'Billing', icon: LayoutGrid, href: '/billing', entitlement: 'billing.create' },
-  { label: 'Inventory', icon: Package, href: '/inventory', entitlement: 'inventory.view' },
-];
-
-export const reportNavigationItem: AppNavigationItem = {
-  label: 'Reports',
-  icon: ChartPie,
-  href: '/reports',
-  entitlement: 'reports.view',
-};
-
+// The counter's pages only. Purchasing, logistics, scrap, reports and business setup live in the admin app.
 const modulePages: AppNavigationItem[] = [
+  { label: 'Products', icon: Package, href: '/inventory', entitlement: 'inventory.view' },
+  { label: 'New sale', icon: ShoppingCart, href: '/billing', entitlement: 'billing.create' },
   { label: 'Printers', icon: Printer, href: '/printers', entitlement: 'billing.create' },
-  { label: 'Vendors', icon: Users, href: '/scrap-vendors', entitlement: 'manager.actions' },
-  { label: 'Stock transfers', icon: ArrowLeftRight, href: '/transfers', entitlement: 'inventory.transfer' },
   { label: 'Shift history', icon: History, href: '/shifts', entitlement: 'reports.view' },
-  { label: 'Waybills', icon: FileText, href: '/waybills', entitlement: 'manager.actions' },
-  { label: 'Shipping bills', icon: Truck, href: '/shipping-bills', entitlement: 'manager.actions' },
-  { label: 'Scrap inventory', icon: Recycle, href: '/scrap', entitlement: 'manager.actions' },
-  { label: 'Scrap purchases', icon: PackagePlus, href: '/scrap-purchases', entitlement: 'manager.actions' },
-  { label: 'Scrap categories', icon: Tags, href: '/scrap-categories', entitlement: 'manager.actions' },
-  { label: 'Scrap sales', icon: PackageMinus, href: '/scrap-sales', entitlement: 'manager.actions' },
-  {
-    label: 'Payment methods',
-    icon: CreditCard,
-    href: '/payment-methods',
-    surfaces: ['admin'],
-    entitlement: 'manager.actions',
-  },
-  {
-    label: 'Bank accounts',
-    icon: Landmark,
-    href: '/bank-accounts',
-    surfaces: ['admin'],
-    entitlement: 'manager.actions',
-  },
-
   {
     label: 'Stock count',
     icon: ClipboardCheck,
     href: '/inventory-reconciliation',
     entitlement: 'inventory.reconcile',
   },
-  { label: 'Contacts', icon: Users, href: '/customers', entitlement: 'billing.create' },
+  { label: 'Customers', icon: Users, href: '/customers', entitlement: 'billing.create' },
   { label: 'Orders', icon: ReceiptText, href: '/orders', entitlement: 'reports.view' },
-  { label: 'Purchases', icon: ShoppingBag, href: '/purchases', entitlement: 'purchases.view' },
-  { label: 'Settings', icon: Settings, href: '/settings' },
+  { label: 'General', icon: Settings, href: '/settings' },
 ];
 
-const module = (label: string, icon: LucideIcon, paths: string[]): AppNavigationItem => {
-  const children = paths.flatMap((path) => modulePages.filter((item) => String(item.href) === path));
-  return { label, icon, href: children[0].href, children };
-};
-const scrapModule = module('Scrap', Recycle, [
-  '/scrap',
-  '/scrap-purchases',
-  '/scrap-sales',
-  '/scrap-categories',
-  '/scrap-vendors',
-]);
-const operationsModule = module('Operations', ReceiptText, ['/orders', '/purchases', '/shifts']);
-operationsModule.children = [...(operationsModule.children ?? []), scrapModule];
+const page = (path: string) => modulePages.filter((item) => String(item.href) === path);
+const group = (label: string, icon: LucideIcon, children: AppNavigationItem[]): AppNavigationItem => ({
+  label,
+  icon,
+  href: children[0].href,
+  children,
+});
+const pages = (paths: string[]) => paths.flatMap(page);
+const sale = page('/billing')[0];
+const sales = group('Sales', ReceiptText, pages(['/orders', '/shifts']));
+const inventory = group('Inventory', Package, pages(['/inventory', '/inventory-reconciliation']));
+const customers = page('/customers')[0];
+const settings = group('Settings', Settings, pages(['/settings', '/printers']));
 
+/** The web app's counter menu, in its order: the tablet sidebar and the phone's More sheet. */
 export const moreNavigationItems: AppNavigationItem[] = [
-  module('Masters', Users, ['/customers', '/payment-methods', '/bank-accounts']),
-  operationsModule,
-  module('Logistics', Truck, ['/transfers', '/inventory-reconciliation', '/waybills', '/shipping-bills']),
-  module('Management', Printer, ['/printers']),
-  ...modulePages.filter((item) => item.href === '/settings'),
+  sale,
+  sales,
+  inventory,
+  customers,
+  settings,
 ];
 
-export const tabletNavigationItems: AppNavigationItem[] = [
-  ...primaryNavigationItems,
-  ...moreNavigationItems.filter((item) => item.href !== '/settings'),
-  reportNavigationItem,
-  ...moreNavigationItems.filter((item) => item.href === '/settings'),
-];
+/** The destinations in the phone's bottom dock, as on the web. */
+export const primaryNavigationItems: AppNavigationItem[] = [sale, sales, inventory, customers];
+
+export const tabletNavigationItems = moreNavigationItems;
 
 export function isNavigationItemActive(pathname: string, href: Href): boolean {
   const target = typeof href === 'string' ? href : href.pathname;

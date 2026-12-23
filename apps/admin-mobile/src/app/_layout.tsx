@@ -23,7 +23,6 @@ import {
   primaryNavigationItems,
   moreNavigationItems,
   isNavigationRouteAllowed,
-  orderNavigationItem,
 } from '../shared/navigation/routes';
 import { useFeatureToggles } from '@indyzai/feature-flags/react';
 
@@ -92,7 +91,7 @@ function RootNavigator() {
       const allowed = isNavigationRouteAllowed(
         normalizedPath,
         visibleNavigationItems(
-          [...primaryNavigationItems, ...moreNavigationItems, orderNavigationItem],
+          [...primaryNavigationItems, ...moreNavigationItems],
           flags,
           session.tenant.role,
           session.user.role,
@@ -106,19 +105,26 @@ function RootNavigator() {
   return (
     <View style={{ flex: 1, backgroundColor: themeColors.background }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {!headerHidden && (
-        <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: themeColors.surface }}>
-          <AppHeader
-            onMenuToggle={showLeftNavigation ? () => setNavigationCollapsed((value) => !value) : undefined}
-            navigationCollapsed={navigationCollapsed}
-          />
-        </SafeAreaView>
-      )}
       <View style={{ flex: 1, position: 'relative' }}>
         {!headerHidden && <GlobalDataLoader />}
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          {showLeftNavigation && <TabletNavigationPane collapsed={navigationCollapsed} />}
+          {showLeftNavigation && (
+            <SafeAreaView edges={['top', 'left']} style={{ backgroundColor: themeColors.shell }}>
+              <TabletNavigationPane collapsed={navigationCollapsed} />
+            </SafeAreaView>
+          )}
           <View style={{ flex: 1 }}>
+            {!headerHidden && (
+              <SafeAreaView
+                edges={showLeftNavigation ? ['top', 'right'] : ['top', 'left', 'right']}
+                style={{ backgroundColor: themeColors.background }}
+              >
+                <AppHeader
+                  onMenuToggle={showLeftNavigation ? () => setNavigationCollapsed((value) => !value) : undefined}
+                  navigationCollapsed={navigationCollapsed}
+                />
+              </SafeAreaView>
+            )}
             <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
               <Stack.Screen name="index" />
               <Stack.Screen name="login" />

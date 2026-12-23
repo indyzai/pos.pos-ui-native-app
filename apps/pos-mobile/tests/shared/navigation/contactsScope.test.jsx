@@ -32,6 +32,7 @@ mock.module('@indyzai/pos-ui-native', () => ({
   showSnackbar: () => {},
   useAppTheme: () => ({ themeColors: colors }),
   useBottomNavigation: () => ({ setCenterItem }),
+  usePageHeader: () => false,
 }));
 mock.module('@indyzai/pos-database', () => ({
   createOfflineTableHook:

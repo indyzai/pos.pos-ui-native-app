@@ -21,7 +21,6 @@ mock.module('@indyzai/pos-ui-native', () => ({
   AppPressable: 'AppPressable',
   AppFormDialog: 'AppFormDialog',
   AppFormField: 'AppFormField',
-  SyncNotificationButton: 'SyncNotificationButton',
   useAppTheme: () => ({ themeColors: {} }),
 }));
 mock.module('@indyzai/pos-database', () => ({ useLocalDatabase: () => local }));
@@ -35,25 +34,26 @@ mock.module(`${shared}/corrections`, () => ({
 }));
 const { FailedJobCorrections } = await import(`${shared}/FailedJobCorrections`);
 const failed = (id) => ({ id, status: 'failed', dependencies: [], error: { code: 'VALIDATION_FAILED' } });
-test('top-bar notification coalesces refreshes, excludes normal waits and isolates database changes', async () => {
-  let view;
+test('the sync jobs view coalesces refreshes, excludes normal waits and isolates database changes', async () => {
+  let view,
+    attention = 0;
+  const render = (open = false) => (
+    <FailedJobCorrections open={open} onAttention={(count) => (attention = count)} />
+  );
   await act(async () => {
-    view = create(<FailedJobCorrections />);
+    view = create(render());
   });
-  expect(view.root.findAllByType('SyncNotificationButton')).toHaveLength(1);
   expect(view.root.findAllByType('AppFormDialog')).toHaveLength(0);
-  expect(view.root.findByType('SyncNotificationButton').props.loading).toBe(true);
   // The initial read becomes obsolete while another queue notification is pending.
   await act(async () => {
     listener();
     reads[0].resolve([failed('stale')]);
   });
   expect(reads).toHaveLength(2);
-  expect(view.root.findByType('SyncNotificationButton').props.loading).toBe(true);
   await act(async () => {
     reads[1].resolve([{ id: 'waiting', status: 'pending', blockedReason: 'parent: pending' }]);
   });
-  expect(view.root.findByType('SyncNotificationButton').props.failedCount).toBe(0);
+  expect(attention).toBe(0);
   await act(async () => {
     listener();
   });
@@ -64,23 +64,22 @@ test('top-bar notification coalesces refreshes, excludes normal waits and isolat
       { ...failed('cancelled'), error: { code: 'CANCELLED' } },
     ]);
   });
-  expect(view.root.findByType('SyncNotificationButton').props.failedCount).toBe(2);
+  expect(attention).toBe(2);
   await act(async () => {
     listener();
   });
   const nextDatabase = { ...database };
   local = { database: nextDatabase, status: 'ready' };
   await act(async () => {
-    view.update(<FailedJobCorrections />);
+    view.update(render());
   });
-  expect(view.root.findByType('SyncNotificationButton').props.failedCount).toBe(0);
-  expect(view.root.findByType('SyncNotificationButton').props.loading).toBe(true);
+  expect(attention).toBe(0);
   await act(async () => {
     reads[3].resolve([failed('old-owner')]);
     reads[4].resolve([failed('new-owner')]);
   });
-  expect(view.root.findByType('SyncNotificationButton').props.failedCount).toBe(1);
-  await act(async () => view.root.findByType('SyncNotificationButton').props.onPress());
+  expect(attention).toBe(1);
+  await act(async () => view.update(render(true)));
   expect(view.root.findAllByType('AppFormDialog')).toHaveLength(1);
   await act(async () => view.unmount());
 });

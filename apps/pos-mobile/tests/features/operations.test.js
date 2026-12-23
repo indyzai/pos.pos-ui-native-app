@@ -386,3 +386,69 @@ test('single-branch businesses cannot queue transfer writes or status changes', 
     expect(await database.collection('sync_outbox').list()).toHaveLength(0);
   });
 });
+
+test('bank accounts and payment methods are added, edited and deleted with server UUIDs', async () => {
+  const branchId = '0d9c4a0e-1111-4c1a-9d55-000000000001';
+  const accountId = '0d9c4a0e-2222-4c1a-9d55-000000000002';
+  const methodId = '0d9c4a0e-3333-4c1a-9d55-000000000003';
+  await fixture(async ({ api, database, calls, replay, setResponse }) => {
+    const account = await api.save('accounts', {
+      accountName: 'Store',
+      bankName: 'Bank',
+      accountHolderName: 'Owner',
+      accountNumber: '12345678',
+      isActive: true,
+      branchIds: [branchId],
+      counterIds: [],
+    });
+    await api.save('payments', {
+      name: 'UPI',
+      code: 'upi',
+      isActive: true,
+      isBankRelated: true,
+      bankAccountIds: [account.record.id],
+      defaultBankAccountId: account.record.id,
+    });
+    const operation = (query) => query.match(/^mutation (\w+)/)[1];
+    setResponse(async (query) => {
+      const name = operation(query);
+      const field = name[0].toLowerCase() + name.slice(1);
+      if (name.startsWith('Delete')) return { [field]: true };
+      return { [field]: { id: name.endsWith('BankAccount') ? accountId : methodId } };
+    });
+    await replay();
+    expect(calls.map((call) => operation(call.query))).toEqual(['CreateBankAccount', 'CreatePaymentType']);
+    expect(calls[0].variables.data.branchIds).toEqual([branchId]);
+    // The account was created offline: the method must carry the id the server gave it.
+    expect(calls[1].variables.data.bankAccountIds).toEqual([accountId]);
+    expect(calls[1].variables.data.defaultBankAccountId).toBe(accountId);
+
+    let [method] = await database.collection('payment_methods').list();
+    await api.save('payments', { ...method.payload, defaultBankAccountId: '' }, method);
+    await replay();
+    expect(operation(calls[2].query)).toBe('UpdatePaymentType');
+    expect(calls[2].variables.id).toBe(methodId);
+    expect(calls[2].variables.data.defaultBankAccountId).toBe('');
+
+    [method] = await database.collection('payment_methods').list();
+    await api.remove('payments', method);
+    expect(await database.collection('payment_methods').list()).toHaveLength(0);
+    const [saved] = await database.collection('bank_accounts').list();
+    await api.remove('accounts', saved);
+    await replay();
+    // Neither delete depends on the other, so they may replay in either order.
+    expect(
+      calls
+        .slice(3)
+        .map((call) => [operation(call.query), call.variables.id])
+        .sort(),
+    ).toEqual([
+      ['DeleteBankAccount', accountId],
+      ['DeletePaymentType', methodId],
+    ]);
+    expect(await database.collection('payment_methods').list()).toHaveLength(0);
+    expect(await database.collection('bank_accounts').list()).toHaveLength(0);
+    const jobs = await database.collection('sync_outbox').list();
+    expect(jobs.every((job) => job.syncStatus === 'SYNCED')).toBe(true);
+  });
+});
