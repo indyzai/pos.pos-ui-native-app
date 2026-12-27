@@ -14,6 +14,7 @@ import {
   Recycle,
   Table2,
   Tags,
+  TriangleAlert,
   Truck,
   UserRoundCog,
   ClipboardCheck,
@@ -74,6 +75,7 @@ const modulePages: AppNavigationItem[] = [
     href: '/transfers',
     entitlement: 'inventory.transfer',
   },
+  { label: 'Needs a manager', icon: TriangleAlert, href: '/attention', entitlement: 'manager.actions' },
   { label: 'Shift history', icon: History, href: '/shifts', entitlement: 'reports.view' },
   { label: 'Waybills', icon: FileText, href: '/waybills', entitlement: 'manager.actions' },
   {
@@ -148,7 +150,7 @@ const scrapModule = group(
   Recycle,
   pages(['/scrap', '/scrap-purchases', '/scrap-sales', '/scrap-categories', '/scrap-vendors']),
 );
-const sales = group('Sales', ReceiptText, pages(['/orders', '/shifts']));
+const sales = group('Sales', ReceiptText, pages(['/orders', '/shifts', '/attention']));
 const inventory = group('Inventory', Package, [
   ...pages(['/inventory', '/inventory-reconciliation', '/transfers', '/waybills', '/shipping-bills']),
   scrapModule,

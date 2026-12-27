@@ -21,10 +21,10 @@ test('builds a draft scrap purchase linked by its client bill id', () => {
   expect(job.payload).toEqual(
     expect.objectContaining({
       billId: 'SCRAP-offline-1',
-      partyId: 5,
-      branchId: 3,
-      counterId: 2,
-      counterSessionId: 11,
+      partyId: '5',
+      branchId: '3',
+      counterId: '2',
+      counterSessionId: '11',
       status: 'DRAFT',
       totalAmount: 120,
     }),

@@ -72,7 +72,7 @@ test('purchase creation then offline edit use separate mutation IDs and resolve 
     expect(calls[0].newPurchaseData.id).toBeUndefined();
     expect(calls[0].newPurchaseData.invoiceNumber).toBe('SUP-INV-99');
     expect(calls[0].newPurchaseData.purchaseNumber).toBeUndefined();
-    expect(calls[1].newPurchaseData.id).toBe(99);
+    expect(calls[1].newPurchaseData.id).toBe('99');
     expect(calls[1].newPurchaseData.supplierName).toBe('Updated supplier');
     expect(calls[0].newPurchaseData.clientMutationId).toBe(first.job.payload.idempotencyKey);
     expect(calls[1].newPurchaseData.clientMutationId).toBe(second.job.payload.idempotencyKey);

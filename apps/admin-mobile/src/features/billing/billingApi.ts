@@ -108,13 +108,9 @@ async function request<T>(
   const resolved = database ? await resolveQueuedReferences(database, variables) : variables;
   if (query.includes('MobileRecordScrap')) {
     const input = resolved.input as Record<string, unknown>;
-    for (const field of ['partyId', 'branchId', 'counterId', 'counterSessionId']) {
-      if (input[field] == null) continue;
-      const id = Number(input[field]);
-      if (!Number.isSafeInteger(id) || id <= 0)
+    for (const field of ['partyId', 'branchId', 'counterId', 'counterSessionId'])
+      if (/^offline-/.test(String(input[field] ?? '')))
         throw new Error('The scrap exchange is waiting for its dependencies to synchronize.');
-      input[field] = id;
-    }
   }
   const result = await requestPos<T>(c.token, c.tenant, query, resolved, signal);
   if (getActiveDatabase() !== database || (await context()).key !== c.key)

@@ -120,7 +120,9 @@ function RootNavigator() {
                 style={{ backgroundColor: themeColors.background }}
               >
                 <AppHeader
-                  onMenuToggle={showLeftNavigation ? () => setNavigationCollapsed((value) => !value) : undefined}
+                  onMenuToggle={
+                    showLeftNavigation ? () => setNavigationCollapsed((value) => !value) : undefined
+                  }
                   navigationCollapsed={navigationCollapsed}
                 />
               </SafeAreaView>
@@ -136,6 +138,7 @@ function RootNavigator() {
               <Stack.Screen name="team" />
               <Stack.Screen name="billing" />
               <Stack.Screen name="inventory-reconciliation" />
+              <Stack.Screen name="attention" />
               <Stack.Screen name="profile" />
               <Stack.Screen name="device-setup" />
               <Stack.Screen name="settings" />

@@ -227,10 +227,8 @@ test('scrap exchange is durably queued and linked to the sale payment', async ()
     (await getActiveDatabase().collection('scrap_purchase_jobs').list()).map((row) => row.payload),
   ).toEqual([expect.objectContaining({ id: 'SCRAP-offline-7', status: 'PENDING' })]);
   const input = (await billingApi.load()).cache.queue[0].input;
-  expect(input.payments).toEqual([
-    { paymentMethod: 'SCRAP', amountPaid: 5, referenceNumber: 'SCRAP-offline-7' },
-    { paymentMethod: 'CASH', amountPaid: 16 },
-  ]);
+  // Scrap lowers what is owed; it is not a payment.
+  expect(input).toMatchObject({ scrapValue: 5, totalAmount: 16, payments: [{ paymentMethod: 'CASH', amountPaid: 16 }] });
 });
 test('failed upload retains sale and reuses offlineId', async () => {
   const {

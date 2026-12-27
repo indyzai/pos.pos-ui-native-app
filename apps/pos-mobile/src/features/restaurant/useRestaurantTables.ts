@@ -20,7 +20,7 @@ export function useRestaurantTables(enabled: boolean, branchId?: string) {
     };
     void restaurantApi.load().then(project);
     void restaurantApi
-      .refresh(branchId)
+      .refresh()
       .then(project)
       .catch(() => undefined);
     return () => {

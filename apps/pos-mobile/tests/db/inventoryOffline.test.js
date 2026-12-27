@@ -102,9 +102,9 @@ test('product field refresh includes the master units store and keeps product co
     const conversions = await database.collection('product_uoms').list();
     const result = await api.loadProductReferences(true);
     expect(result).toMatchObject({
-      categories: [{ id: 1, name: 'Goods' }],
-      units: [{ id: 2, name: 'Piece', code: 'PCS' }],
-      taxes: [{ id: 3, name: 'GST', percentage: 5 }],
+      categories: [{ id: '1', name: 'Goods' }],
+      units: [{ id: '2', name: 'Piece', code: 'PCS' }],
+      taxes: [{ id: '3', name: 'GST', percentage: 5 }],
     });
     expect((await database.collection('units').list())[0].payload.name).toBe('Piece');
     expect(await database.collection('product_uoms').list()).toEqual(conversions);
