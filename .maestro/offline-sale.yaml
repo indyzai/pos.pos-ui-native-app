@@ -1,0 +1,31 @@
+# A sale made without a connection survives the app being killed, and is sent when the connection returns.
+# Android only (iOS cannot switch airplane mode). Needs a test store with an open counter:
+#   maestro test -e EMAIL=... -e PASSWORD=... -e PRODUCT="Brush" .maestro/offline-sale.yaml
+appId: com.indyzai.pos.app
+---
+- launchApp:
+    clearState: true
+- tapOn: 'Email'
+- inputText: ${EMAIL}
+- tapOn: 'Password'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: 'Sign in'
+- extendedWaitUntil:
+    visible: 'Add ${PRODUCT}.*'
+    timeout: 60000
+- setAirplaneMode: enabled
+- tapOn: 'Add ${PRODUCT}.*'
+- tapOn: '.*checkout.*'
+- tapOn: 'Complete.*'
+- assertVisible: 'Sale saved'
+- stopApp
+- launchApp
+- openLink: indyzai-pos://orders
+- extendedWaitUntil:
+    visible: 'POS-.*'
+    timeout: 30000
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: 'BILL-.*'
+    timeout: 90000
