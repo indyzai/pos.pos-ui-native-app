@@ -73,10 +73,7 @@ test('sync is reached from the account menu, not a header button', async () => {
     view.root.findAll((node) => node.props.label?.startsWith?.('Sync jobs') && node.props.onPress)[0];
   await act(async () => {
     view = create(
-      <AppHeader
-        {...props}
-        syncPanel={({ open }) => (open ? React.createElement('SyncPanel') : null)}
-      />,
+      <AppHeader {...props} syncPanel={({ open }) => (open ? React.createElement('SyncPanel') : null)} />,
     );
   });
   expect(view.root.findAllByType('Wifi')).toHaveLength(0);

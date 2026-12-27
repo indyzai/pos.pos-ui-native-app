@@ -9,7 +9,11 @@ const root = join(import.meta.dir, '..');
 // known-gaps.json lists the operations the API cannot answer yet. It may only shrink.
 test('the apps send only operations the API supports, apart from the known gaps', () => {
   const gaps = unsupportedOperations(
-    [join(root, 'apps'), join(root, 'vendor/pos-ui-shared/packages'), join(root, 'vendor/pos-ui-shared/packages-native')],
+    [
+      join(root, 'apps'),
+      join(root, 'vendor/pos-ui-shared/packages'),
+      join(root, 'vendor/pos-ui-shared/packages-native'),
+    ],
     contract,
   );
   expect(compareGaps(gaps, knownGaps)).toEqual({ added: [], fixed: [] });

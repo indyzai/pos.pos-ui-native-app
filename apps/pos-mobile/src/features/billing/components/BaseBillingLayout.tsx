@@ -153,7 +153,8 @@ export function BaseBillingLayout({
   const cartContentTranslateX = useRef(new Animated.Value(0)).current;
   const cartContentAnimating = useRef(false);
   const scanHandled = useRef(false);
-  const { requestCounterDialog, setPageHeader, setFeatureLoading, setFeatureRefresh, setRefreshJob } = useAppHeader();
+  const { requestCounterDialog, setPageHeader, setFeatureLoading, setFeatureRefresh, setRefreshJob } =
+    useAppHeader();
   const auth = useAuthSession();
   const { can } = usePermissions('pos');
 

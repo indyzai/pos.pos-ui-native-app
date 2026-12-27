@@ -92,11 +92,7 @@ function RootNavigator() {
       const role = resolveStoreAccessRole(session.tenant.role, session.user.role);
       const allowed = isNavigationRouteAllowed(
         normalizedPath,
-        navigationItemsForRole(
-          [...primaryNavigationItems, ...moreNavigationItems],
-          role,
-          flags,
-        ),
+        navigationItemsForRole([...primaryNavigationItems, ...moreNavigationItems], role, flags),
       );
       if (!allowed) router.replace('/billing');
     }

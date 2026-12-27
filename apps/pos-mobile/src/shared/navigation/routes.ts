@@ -75,13 +75,7 @@ const customers = page('/customers')[0];
 const settings = group('Settings', Settings, pages(['/settings', '/printers']));
 
 /** The web app's counter menu, in its order: the tablet sidebar and the phone's More sheet. */
-export const moreNavigationItems: AppNavigationItem[] = [
-  sale,
-  sales,
-  inventory,
-  customers,
-  settings,
-];
+export const moreNavigationItems: AppNavigationItem[] = [sale, sales, inventory, customers, settings];
 
 /** The destinations in the phone's bottom dock, as on the web. */
 export const primaryNavigationItems: AppNavigationItem[] = [sale, sales, inventory, customers];

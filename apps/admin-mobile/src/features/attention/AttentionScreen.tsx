@@ -74,7 +74,9 @@ export function AttentionScreen() {
         contentContainerStyle={{ gap: 12, paddingVertical: 16 }}
         ListEmptyComponent={
           <Text style={{ color: error ? c.error : c.textSecondary }}>
-            {!allowed ? 'Manager access required.' : error || (loading ? '' : 'Nothing needs your attention.')}
+            {!allowed
+              ? 'Manager access required.'
+              : error || (loading ? '' : 'Nothing needs your attention.')}
           </Text>
         }
         renderItem={({ item }) => (
