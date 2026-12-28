@@ -21,6 +21,7 @@ const iconNames = [
   'Table2',
   'Tag',
   'Tags',
+  'TriangleAlert',
   'Truck',
   'UserRoundCog',
   'Users',

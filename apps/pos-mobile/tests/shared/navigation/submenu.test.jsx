@@ -38,7 +38,7 @@ mock.module('react-native-safe-area-context', () => ({
 }));
 mock.module('lucide-react-native', () =>
   Object.fromEntries(
-    ['CircleOff', 'Menu', 'Ellipsis', 'X', 'ChevronDown', 'Check'].map((name) => [name, () => null]),
+    ['CircleOff', 'Menu', 'Ellipsis', 'Store', 'X', 'ChevronDown', 'Check'].map((name) => [name, () => null]),
   ),
 );
 const shared = '../../../../../vendor/pos-ui-shared/packages-native/ui-native/src';

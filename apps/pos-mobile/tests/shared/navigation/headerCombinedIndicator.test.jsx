@@ -17,6 +17,7 @@ mock.module('lucide-react-native', () =>
   Object.fromEntries(
     [
       'Building2',
+      'ChevronDown',
       'ChevronLeft',
       'ChevronRight',
       'LockKeyhole',
