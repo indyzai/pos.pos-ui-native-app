@@ -17,14 +17,13 @@ const scope = () => {
 };
 export const restaurantApi = {
   load: () => readRestaurantTables(scope()),
-  async refresh(branchId?: string) {
+  async refresh() {
     const session = context();
     try {
       const data = await requestPos<{ restaurantTables: RestaurantTable[] }>(
         session.token,
         String(session.tenant.id),
-        `query BillingRestaurantTables($branchId: ID) { restaurantTables(branchId: $branchId) { id branchId name capacity status } }`,
-        { branchId },
+        `query BillingRestaurantTables { restaurantTables { id branchId name capacity status } }`,
       );
       await replaceRestaurantTables(scope(), data.restaurantTables ?? []);
     } catch (error) {

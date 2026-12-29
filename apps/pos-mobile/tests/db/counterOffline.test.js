@@ -91,11 +91,11 @@ test('offline counter cash, bill and close retain local totals and replay in dep
           calls.push('open');
           return { openCounter: { id: '42', status: 'OPEN' } };
         }
-        if (query.includes('mutation RecordCounterPettyCash')) {
+        if (query.includes('mutation CreatePettyCash')) {
           expect(variables.input.counterSessionId).toBe('42');
           expect(typeof variables.input.clientMutationId).toBe('string');
           calls.push(variables.input.type);
-          return { recordMiscellaneousTransaction: true };
+          return { createPettyCash: { id: `petty-${variables.input.type}`, type: variables.input.type } };
         }
         if (query.includes('mutation CreateBill')) {
           expect(variables.newBillData.counterSessionId).toBe(42);
@@ -111,8 +111,12 @@ test('offline counter cash, bill and close retain local totals and replay in dep
     expect(calls).toEqual([]);
     online = true;
     await runtime.syncNow();
-    expect(calls).toEqual(['open', 'INCOME', 'EXPENSE', 'bill', 'close']);
+    expect(calls).toEqual(['open', 'in', 'out', 'bill', 'close']);
     expect((await runtime.engine.listJobs()).every((job) => job.status === 'synced')).toBe(true);
+    // The server's in/out wording stays off the till's own entry.
+    expect(
+      (await database.collection('petty_cash_entries').list()).map((row) => row.payload.type).sort(),
+    ).toEqual(['EXPENSE', 'INCOME']);
     expect((await localShift()).payload).toMatchObject({
       id: '42',
       status: 'CLOSED',

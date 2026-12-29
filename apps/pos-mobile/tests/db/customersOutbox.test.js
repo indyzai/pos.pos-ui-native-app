@@ -4,12 +4,12 @@ import Dexie from 'dexie';
 import { indexedDB, IDBKeyRange } from 'fake-indexeddb';
 import { IndexedDbLocalDatabase } from '@indyzai/pos-database/indexeddb';
 import { createScopeKey } from '@indyzai/pos-database';
-import { createTeamApi } from '@indyzai/feature-organization/team-api';
-import { resolveTableMutation } from '@indyzai/pos-database/table-mutations';
 import { createTableMutation } from '@indyzai/pos-database/table-mutations';
 import { createCustomersApi } from '@indyzai/feature-customers';
+import { registerNativeRefresh } from '@indyzai/pos-sync-native/refresh';
+import { applyRefreshBatch } from '@indyzai/pos-database/refresh';
 
-async function withApi(work, loginFailure = false) {
+async function withApi(work, createEmployeeLogin) {
   Dexie.dependencies.indexedDB = indexedDB;
   Dexie.dependencies.IDBKeyRange = IDBKeyRange;
   const name = `customers-outbox-${crypto.randomUUID()}`;
@@ -20,20 +20,9 @@ async function withApi(work, loginFailure = false) {
   await database.initialize();
   let calls = [];
   let token = 'token';
-  let response = async (query) =>
-    query.includes('saveParty') ? { saveParty: { id: '42', name: 'Customer' } } : { parties: [] };
-  const team = createTeamApi({
-    getContext: () => ({ database, scope: createScopeKey(database.scope), tenant: 't', token }),
-    request: async () => {
-      throw new Error('Unexpected request');
-    },
-  });
+  let response = async (query) => ({ saveParty: { id: '42', name: 'Customer' } });
   const api = createCustomersApi({
-    queueEmployeeLogin: async (input, tx) => {
-      const staff = await team.create(input, tx);
-      if (loginFailure) throw new Error('Save interrupted');
-      return staff;
-    },
+    createEmployeeLogin,
     getContext: () => ({ database, scope: createScopeKey(database.scope), tenant: 't', token }),
     createId: () => crypto.randomUUID(),
     mapCustomer: (row) => ({
@@ -46,9 +35,34 @@ async function withApi(work, loginFailure = false) {
       return response(query);
     },
   });
+  // Stands in for the app's refresh worker: applies the server's customers snapshot.
+  let snapshot = [];
+  let revision = 0;
+  const unregister = registerNativeRefresh(database, {
+    stop() {},
+    requestRefresh() {},
+    async syncNow() {
+      revision += 1;
+      const node = { key: 'pos.customers', partitionKey: '-', resourceKey: 'customers' };
+      const marker = {
+        nodeKey: node.key,
+        partitionKey: node.partitionKey,
+        appliedRevision: String(revision),
+        serverUpdatedAt: new Date(revision).toISOString(),
+      };
+      await applyRefreshBatch(
+        database,
+        { node, marker, mode: 'snapshot', rows: snapshot, deletedIds: [] },
+        new AbortController().signal,
+      );
+    },
+  });
   try {
     await work({
       api,
+      setSnapshot: (rows) => {
+        snapshot = rows;
+      },
       database,
       calls,
       setResponse: (fn) => {
@@ -59,6 +73,7 @@ async function withApi(work, loginFailure = false) {
       },
     });
   } finally {
+    unregister();
     await database.close();
     await Dexie.delete(name);
   }
@@ -100,8 +115,8 @@ test('customer creation is local-only and its server ID resolves dependent sale 
 });
 
 test('startup sync does not create mutations for cached server customers', async () => {
-  await withApi(async ({ api, database, calls, setResponse }) => {
-    setResponse(async () => ({ parties: [{ id: '42', name: 'Existing customer', type: 'CUSTOMER' }] }));
+  await withApi(async ({ api, database, calls, setSnapshot }) => {
+    setSnapshot([{ id: '42', name: 'Existing customer' }]);
     await api.sync();
     const customers = database.collection('customers');
     const list = customers.list.bind(customers);
@@ -116,19 +131,16 @@ test('startup sync does not create mutations for cached server customers', async
   });
 });
 
-test('refresh keeps all party types in the local customers table without queuing creates', async () => {
-  await withApi(async ({ api, database, calls, setResponse }) => {
-    setResponse(async () => ({
-      parties: [
-        { id: '42', name: 'Customer', type: 'customer' },
-        { id: '43', name: 'Supplier', type: 'supplier' },
-      ],
-    }));
+test('refresh brings in server customers and keeps other contact types without queuing creates', async () => {
+  await withApi(async ({ api, database, setSnapshot, setResponse }) => {
+    await api.create({ name: 'Supplier', type: 'SUPPLIER' });
+    setResponse(async () => ({ saveParty: { id: '43', name: 'Supplier', type: 'SUPPLIER' } }));
+    await api.pushPending();
+    setSnapshot([{ id: '42', name: 'Customer' }]);
     await api.sync();
     const rows = await database.collection('customers').list();
     expect(rows.map((row) => row.payload.type).sort()).toEqual(['CUSTOMER', 'SUPPLIER']);
-    expect(calls[0].variables).toEqual({ skip: 0, take: 200 });
-    expect(await database.collection('sync_outbox').list()).toHaveLength(0);
+    expect(await database.collection('sync_outbox').list()).toHaveLength(1);
   });
 });
 
@@ -140,7 +152,6 @@ test('network failure retains a retryable customer mutation and refresh preserve
     });
     await expect(api.pushPending()).rejects.toThrow('Offline');
     expect((await database.collection('sync_outbox').list())[0].syncStatus).toBe('PENDING');
-    setResponse(async () => ({ parties: [] }));
     await api.sync();
     expect((await database.collection('customers').get(customer.id)).payload.name).toBe('Customer');
   });
@@ -190,7 +201,7 @@ test('stops retrying and marks job as FAILED after 3 failed attempts', async () 
   });
 });
 
-for (const type of ['SUPPLIER', 'EMPLOYEE', 'TECHNICIAN', 'SCRAP_VENDOR']) {
+for (const type of ['SUPPLIER', 'TECHNICIAN', 'SCRAP_VENDOR']) {
   test(`contact creation preserves ${type} through the outbox and server acknowledgement`, async () => {
     await withApi(async ({ api, database, calls }) => {
       const contact = (await api.create({ name: ' Contact ', type })).record;
@@ -226,43 +237,44 @@ test('all contact fields can be edited offline before creation synchronizes', as
     await expect(api.update(edited.record, 20)).rejects.toThrow('only available for customers');
   });
 });
-test('employee login and contact queue atomically with a resolvable staff dependency', async () => {
-  await withApi(async ({ api, database, calls }) => {
-    const created = await api.create(
-      { name: 'Employee', type: 'EMPLOYEE', email: 'person@external.com' },
-      { pin: '1234', role: 'cashier' },
-    );
-    const jobs = await database.collection('sync_outbox').list();
-    const staff = jobs.find((row) => row.payload.table === 'users');
-    const contact = jobs.find((row) => row.payload.table === 'customers');
-    expect(contact.payload.dependencyJobIds).toContain(staff.payload.offlineId);
-    expect(created.record.details.staffUserId).toBe(staff.payload.data.id);
-    expect(JSON.stringify(created.record)).not.toContain('1234');
-    await api.pushPending();
-    expect(calls).toHaveLength(0);
-    await resolveTableMutation(
-      database,
-      { table: 'users' },
-      { jobId: staff.payload.offlineId, serverId: '101', payload: { ...staff.payload.data, id: '101' } },
-    );
-    expect((await database.collection('sync_outbox').get(contact.id)).payload.data.details.staffUserId).toBe(
-      '101',
-    );
-    await api.pushPending();
-    expect(calls[0].variables.input.details.staffUserId).toBe('101');
-  });
+test('an employee is added on the server with a login and leaves nothing in the queue', async () => {
+  const added = [];
+  await withApi(
+    async ({ api, database, calls }) => {
+      const employee = { name: 'Employee', type: 'EMPLOYEE', email: 'person@external.com' };
+      await expect(api.create(employee)).rejects.toThrow('with a POS login');
+      const { record } = await api.create(employee, { pin: '1234', role: 'cashier' });
+      expect(added).toHaveLength(1);
+      expect(added[0]).toMatchObject({ name: 'Employee', pin: '1234', role: 'cashier' });
+      expect(record.details.staffUserId).toBe('101');
+      expect(JSON.stringify(record)).not.toContain('1234');
+      await expect(api.update(record, { name: 'Other' })).rejects.toThrow('unavailable locally');
+      expect(calls).toHaveLength(0);
+      for (const table of ['customers', 'sync_outbox'])
+        expect(await database.collection(table).list()).toHaveLength(0);
+    },
+    async (input) => {
+      added.push(input);
+      return { id: '101' };
+    },
+  );
 });
-test('a failed combined save rolls back both employee and login records', async () => {
-  await withApi(async ({ api, database }) => {
-    await expect(
-      api.create(
-        { name: 'Employee', type: 'EMPLOYEE', phone: '1234567890' },
-        { pin: '1234', role: 'cashier' },
-      ),
-    ).rejects.toThrow('Save interrupted');
-    for (const table of ['customers', 'users', 'sync_outbox', 'sync_dependencies'])
-      expect(await database.collection(table).list()).toHaveLength(0);
-  }, true);
+test('a refused employee login saves nothing', async () => {
+  await withApi(
+    async ({ api, database }) => {
+      await expect(
+        api.create(
+          { name: 'Employee', type: 'EMPLOYEE', phone: '1234567890' },
+          { pin: '1234', role: 'cashier' },
+        ),
+      ).rejects.toThrow('already on the team');
+      for (const table of ['customers', 'users', 'sync_outbox', 'sync_dependencies'])
+        expect(await database.collection(table).list()).toHaveLength(0);
+    },
+    async () => {
+      throw new Error('already on the team');
+    },
+  );
 });
 
 test('editing a pending contact uses its resolved numeric server ID and clears removed details', async () => {
@@ -277,7 +289,7 @@ test('editing a pending contact uses its resolved numeric server ID and clears r
     await api.pushPending();
     await api.pushPending();
     expect(calls).toHaveLength(2);
-    expect(calls[1].variables.id).toBe(42);
+    expect(calls[1].variables.id).toBe('42');
     expect(calls[1].variables.input.name).toBe('Changed');
     expect(calls[1].variables.input.email).toBe('');
   });
@@ -295,7 +307,7 @@ test('invalid contact data never enters the local database or sync queue', async
 
 test('invalid edits preserve the saved contact and do not add a mutation', async () => {
   await withApi(async ({ api, database }) => {
-    const original = (await api.create({ name: 'Employee', type: 'EMPLOYEE', phone: '9876543210' })).record;
+    const original = (await api.create({ name: 'Mechanic', type: 'TECHNICIAN', phone: '9876543210' })).record;
     await expect(api.update(original, { phone: '12345' })).rejects.toThrow('7 to 15 digits');
     expect((await database.collection('customers').get(original.id)).payload.phone).toBe('9876543210');
     expect(await database.collection('sync_outbox').list()).toHaveLength(1);

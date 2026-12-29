@@ -5,7 +5,6 @@ import { useAuthSession } from '../../../auth/AuthSessionContext';
 import {
   primaryNavigationItems,
   moreNavigationItems,
-  orderNavigationItem,
   visibleNavigationItems,
   isNavigationItemActive,
 } from '../../navigation/routes';
@@ -18,9 +17,9 @@ export function BottomNavigation() {
   const roleArgs = [session?.tenant.role, session?.user.role] as const;
   return (
     <SharedNavigation
+      sectioned
       primaryItems={visibleNavigationItems(primaryNavigationItems, flags, ...roleArgs)}
       moreItems={visibleNavigationItems(moreNavigationItems, flags, ...roleArgs)}
-      trailingItem={visibleNavigationItems([orderNavigationItem], flags, ...roleArgs)[0]}
       isActive={(href) => isNavigationItemActive(pathname, href)}
       onNavigate={(href) => router.replace(href)}
     />

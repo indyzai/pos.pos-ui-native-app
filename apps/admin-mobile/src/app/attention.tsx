@@ -1,10 +1,10 @@
 import { BottomNavigationProvider } from '@indyzai/pos-ui-native';
+import { AttentionScreen } from '../features/attention/AttentionScreen';
 import { BottomNavigation } from '../shared/components/navigation/BottomNavigation';
-import { PurchasesScreen } from '../features/purchases/PurchasesScreen';
-export default function PurchasesRoute() {
+export default function AttentionRoute() {
   return (
     <BottomNavigationProvider>
-      <PurchasesScreen />
+      <AttentionScreen />
       <BottomNavigation />
     </BottomNavigationProvider>
   );

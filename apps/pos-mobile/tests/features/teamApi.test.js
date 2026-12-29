@@ -42,7 +42,7 @@ function database() {
 }
 afterEach(() => setActiveDatabase(null));
 
-test('team refresh persists members and staff creation queues a local user without contacting the server', async () => {
+test('staff are created on the server at once, then the list is refreshed; the PIN is never stored', async () => {
   const db = database();
   setActiveDatabase(db);
   const calls = [];
@@ -70,18 +70,20 @@ test('team refresh persists members and staff creation queues a local user witho
   });
   await api.refresh();
   expect((await db.collection('users').list()).map((row) => row.payload.role)).toEqual(['manager']);
-  const created = await api.create({ name: 'Cashier', phone: '9876543210', pin: '1234', role: 'cashier' });
-  expect(calls).toHaveLength(1);
-  const [job] = await db.collection('sync_outbox').list();
-  expect(job.syncStatus).toBe('PENDING');
-  expect(job.payload.request.variables.details).toEqual({
-    clientRequestId: created.id,
+  const created = await api.create(
+    { name: 'Cashier', phone: '9876543210', pin: '1234', role: 'cashier' },
+    'request-1',
+  );
+  expect(created).toEqual({ id: '2' });
+  expect(calls[1].variables.details).toEqual({
+    clientRequestId: 'request-1',
     name: 'Cashier',
     email: undefined,
     phone: '9876543210',
     pin: '1234',
     role: 'cashier',
   });
+  expect(await db.collection('sync_outbox').list()).toEqual([]);
   expect((await db.collection('users').list()).some((row) => 'pin' in row.payload)).toBe(false);
   expect((await db.collection('users').list()).map((row) => row.payload.role).sort()).toEqual([
     'cashier',
@@ -89,22 +91,28 @@ test('team refresh persists members and staff creation queues a local user witho
   ]);
 });
 
-test('external email is queued unchanged without any organization-domain lookup', async () => {
+test('without a connection nothing is saved and the reason is shown', async () => {
   const db = database();
   setActiveDatabase(db);
+  const sent = [];
   const api = createTeamApi({
     getContext: () => ({ database: db, scope: 'scope', tenant: 'tenant', token: 'token' }),
-    request: async () => {
-      throw new Error('Adding staff must not fetch organization details');
+    request: async (_token, _tenant, _query, variables) => {
+      sent.push(variables.details);
+      throw new Error('Network request failed');
     },
   });
-  await api.create({ name: 'Priya', email: ' Priya@External.Test ', pin: '1234', role: 'cashier' });
-  const [job] = await db.collection('sync_outbox').list();
-  expect(job.payload.request.variables.details.email).toBe('priya@external.test');
-  expect(job.payload.request.variables.details.phone).toBeUndefined();
+  await expect(
+    api.create({ name: 'Priya', email: ' Priya@External.Test ', pin: '1234', role: 'cashier' }, 'request-1'),
+  ).rejects.toThrow('Network request failed');
+  expect(sent).toHaveLength(1);
+  expect(sent[0].email).toBe('priya@external.test');
+  expect(sent[0].phone).toBeUndefined();
+  expect(await db.collection('users').list()).toEqual([]);
+  expect(await db.collection('sync_outbox').list()).toEqual([]);
 });
 
-test('contact validation rejects an empty identity before queuing work', async () => {
+test('contact validation rejects an empty identity before contacting the server', async () => {
   const db = database();
   setActiveDatabase(db);
   const api = createTeamApi({
@@ -113,7 +121,7 @@ test('contact validation rejects an empty identity before queuing work', async (
       throw new Error('Unexpected request');
     },
   });
-  await expect(api.create({ name: 'Priya', pin: '1234', role: 'cashier' })).rejects.toThrow(
+  await expect(api.create({ name: 'Priya', pin: '1234', role: 'cashier' }, 'r')).rejects.toThrow(
     'email address or mobile',
   );
   expect(await db.collection('sync_outbox').list()).toEqual([]);

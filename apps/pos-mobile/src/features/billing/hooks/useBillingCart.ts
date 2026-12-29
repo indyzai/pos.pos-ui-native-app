@@ -27,7 +27,7 @@ export function useBillingCart(policy: BillingCalculationPolicy, customerPercent
         lineId,
       );
       if (capacity <= 0 || (existing && existing.quantity >= capacity)) return current;
-      const amount = Math.max(1, Math.floor(quantity));
+      const amount = quantity > 0 ? quantity : 1;
       return existing
         ? current.map((item) =>
             (item.lineId || item.id) === lineId

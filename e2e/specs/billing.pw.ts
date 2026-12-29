@@ -34,7 +34,7 @@ for (const offline of [false, true]) {
       await page.getByText('Resume', { exact: true }).click();
       await expect(page.getByText('1 item in cart', { exact: true })).toBeVisible();
       await expect(page.getByLabel(`Held orders, ${before}`, { exact: true })).toBeVisible();
-      await page.getByText('Clear', { exact: true }).click();
+      await page.getByLabel('Cancel order', { exact: true }).click();
       await expect(page.getByText('Add items to start a sale', { exact: true })).toBeVisible();
     } finally {
       await context.setOffline(false);

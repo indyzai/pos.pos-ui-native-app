@@ -4,9 +4,13 @@ import { createRuntimeEnvironmentManager, type ApiEnvironment } from '@indyzai/p
 
 export type { ApiEnvironment };
 
+// Development builds default to the local stack (switchable in device settings) and installed release
+// apps always use production. A web build follows EXPO_PUBLIC_API_ENVIRONMENT.
+const selected = process.env.EXPO_PUBLIC_API_ENVIRONMENT;
 const manager = createRuntimeEnvironmentManager({
   storageKey: appStorageKeys.admin.apiEnvironment,
-  development: Platform.OS === 'web' ? undefined : false,
+  development:
+    selected === 'production' ? false : Platform.OS === 'web' && selected === 'local' ? true : undefined,
 });
 
 export const getApiEnvironment = manager.getApiEnvironment;

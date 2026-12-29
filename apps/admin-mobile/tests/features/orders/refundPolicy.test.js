@@ -19,7 +19,7 @@ const order = {
       unitPrice: 100,
       discountAmount: 0,
       taxAmount: 20,
-      lineTotal: 200,
+      lineTotal: 220, // as the server sends it: discount taken off, tax included
     },
   ],
 };

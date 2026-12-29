@@ -12,7 +12,7 @@ try {
   await page.getByText('Restoring session', { exact: true }).waitFor({ state: 'hidden', timeout: 30000 });
   await page.getByRole('button', { name: 'Log In', exact: true }).click();
   await page.waitForURL(/auth\.indyzai\.com/, { timeout: 30000 });
-  await page.getByRole('textbox', { name: /Email or mobile number/ }).fill(manifest.registration.email);
+  await page.getByRole('textbox', { name: /^Email$/ }).fill(manifest.registration.email);
   await page.getByLabel(/^Password/).fill(manifest.registration.password);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
   // Poll just the URL so failed assertions never include a credential-bearing form snapshot.

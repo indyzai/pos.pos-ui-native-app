@@ -2,10 +2,11 @@ import { Platform } from 'react-native';
 import { resolveMobileApiProfile, type ApiProfile } from './apiProfile';
 export type ApiEnvironment = ApiProfile;
 
-// Installed Android/iOS apps use production APIs even when Expo loads a local .env.
+// Development builds default to the local stack; installed release apps always use production.
 // Web keeps the selected profile and its configured URL overrides.
 const profile = resolveMobileApiProfile({
   platform: Platform.OS,
+  development: typeof __DEV__ !== 'undefined' && __DEV__,
   environment: process.env.EXPO_PUBLIC_API_ENVIRONMENT,
   posApiUrl: process.env.EXPO_PUBLIC_POS_API_URL,
   posBaseUrl: process.env.EXPO_PUBLIC_POS_BASE_URL,
