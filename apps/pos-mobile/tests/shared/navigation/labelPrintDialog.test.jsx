@@ -34,6 +34,7 @@ mock.module(
 );
 mock.module('../../../../../vendor/pos-ui-shared/packages-native/feature-printers/src/configuration', () => ({
   nativeConfig: () => ({}),
+  printerProfile: (printer) => printer.config?.native,
 }));
 const { LabelPrintDialog } = await import(
   '../../../../../vendor/pos-ui-shared/packages-native/feature-printers/src/LabelPrintDialog'

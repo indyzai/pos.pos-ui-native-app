@@ -45,6 +45,7 @@ mock.module(
 );
 mock.module('../../../../../vendor/pos-ui-shared/packages-native/feature-printers/src/configuration', () => ({
   nativeConfig: (printer) => printer.config.native,
+  printerProfile: (printer) => printer.config?.native,
 }));
 const { BarcodePrintDialog } = await import(
   '../../../../../vendor/pos-ui-shared/packages-native/feature-printers/src/BarcodePrintDialog'
