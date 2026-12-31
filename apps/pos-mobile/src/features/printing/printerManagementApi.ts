@@ -13,7 +13,7 @@ export const printerManagementApi = createPrinterManagementApi({
       branches: session.organization?.branches,
       timeZone:
         typeof session.organization?.settings.timezone === 'string'
-          ? session.organization.settings.timezone
+          ? session.organization.settings.timezone || undefined
           : undefined,
     };
   },

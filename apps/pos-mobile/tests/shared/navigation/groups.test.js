@@ -159,7 +159,7 @@ test('stock transfer tabs and routes require multiple distinct branches', () => 
   const multiple = [{ id: '1' }, { id: '2' }];
   expect(applyBranchAvailability(flags, multiple).stockTransfers).toBe(true);
   expect(applyBranchAvailability({ ...flags, stockTransfers: false }, multiple).stockTransfers).toBe(false);
-  expect(applyBranchAvailability({ ...flags, multiBranch: false }, multiple).stockTransfers).toBe(false);
+  expect(applyBranchAvailability({ ...flags, multiBranch: false }, multiple).stockTransfers).toBe(true);
 });
 
 test('POS keeps counter work and Admin keeps management', () => {

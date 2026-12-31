@@ -34,9 +34,10 @@ import { productBatchRepository } from '@indyzai/feature-billing/data/productBat
 import type { ProductBatch } from '@indyzai/feature-billing/types/billing';
 import { scrapPurchaseRepository } from '@indyzai/feature-scrap/scrapPurchaseRepository';
 import { scrapPurchaseJob, syncScrapPurchaseJobs } from '@indyzai/feature-scrap/scrapSync';
-import { canAcceptScrapExchange } from '@indyzai/feature-scrap/permissions';
 import { getActiveDatabase, createScopeKey, type LocalRecord } from '@indyzai/pos-database';
+import { scrapKindDescription, toScrapKind } from '@indyzai/feature-billing/domain/scrapExchange';
 import { customersApi } from '../customers/customersApi';
+import { metadataApi } from '../catalog/metadataApi';
 import { purchasesApi } from '../purchases/purchasesApi';
 import type { TableOutboxPayload } from '@indyzai/pos-database';
 import { resolveTableMutation, type MutationDependency } from '@indyzai/pos-database/table-mutations';
@@ -183,12 +184,26 @@ export const billingApi = {
     const c = await context();
     return { key: c.key, cache: await read(c) };
   },
-  loadScrapProducts: async (signal?: AbortSignal) => {
-    const c = await context();
-    signal?.throwIfAborted();
-    const cache = await readBillingSnapshot(c.key);
-    signal?.throwIfAborted();
-    return cache.products.filter((product) => product.categoryType === 'SCRAP');
+  loadScrapKinds: async () => {
+    const database = getActiveDatabase();
+    if (!database) throw new Error('Your local workspace is still initializing.');
+    const rows = await database
+      .collection<
+        LocalRecord<{ id: string; name: string; type?: string; description?: string }>
+      >('categories')
+      .list();
+    return rows
+      .filter((row) => String(row.payload.type).toUpperCase() === 'SCRAP')
+      .map((row) => toScrapKind(row.payload))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+  createScrapKind: async (input: { name: string; unit: string; rate: number }) => {
+    const { record } = await metadataApi.create('categories', {
+      name: input.name,
+      type: 'SCRAP',
+      description: scrapKindDescription(input.unit, input.rate),
+    });
+    return toScrapKind(record);
   },
   refresh: async (
     signal?: AbortSignal,
@@ -254,7 +269,11 @@ export const billingApi = {
             .collection<LocalRecord<TableOutboxPayload>>('sync_outbox')
             .list({ includeDeleted: true })
         : [];
-      const referenceIds = new Set([currentSession?.id, ...items.map((item) => item.id)]);
+      const referenceIds = new Set([
+        currentSession?.id,
+        ...items.map((item) => item.id),
+        ...(payment.scrap?.items ?? []).map((item) => item.categoryId),
+      ]);
       for (const job of pendingReferences) {
         if (job.syncStatus !== 'SYNCED' && referenceIds.has(job.payload.localId))
           dependencies.push({ jobId: job.payload.offlineId });
@@ -275,14 +294,23 @@ export const billingApi = {
       });
       sale.createdByUserId = auth?.user.id;
       if (!database) throw new Error('Your local workspace is still initializing.');
-      if (payment.scrap && !canAcceptScrapExchange(auth?.tenant.role))
-        throw new Error('Your role cannot accept scrap exchanges.');
       if (payment.scrap && !currentSession) throw new Error('Open a counter session before accepting scrap.');
+      const scrapProducts = payment.scrap?.items.filter((item) => !item.categoryId) ?? [];
       const queued = await commitCheckout(
         database,
         sale,
         dependencies,
-        payment.scrap ? scrapPurchaseJob(payment.scrap, currentSession!, customer) : undefined,
+        scrapProducts.length
+          ? scrapPurchaseJob(
+              {
+                id: payment.scrap!.id,
+                items: scrapProducts,
+                total: scrapProducts.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0),
+              },
+              currentSession!,
+              customer,
+            )
+          : undefined,
       );
       return {
         record: { id: sale.id, receiptNumber: sale.receiptNumber },

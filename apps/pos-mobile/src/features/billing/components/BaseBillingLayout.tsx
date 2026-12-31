@@ -41,6 +41,7 @@ import type {
   Product,
   ProductBatch,
   ScrapExchange,
+  ScrapKind,
 } from '@indyzai/feature-billing/types/billing';
 import { useAppHeader } from '@indyzai/pos-ui-native';
 import { useAuthSession } from '@indyzai/pos-auth/session';
@@ -57,7 +58,6 @@ import { printingApi } from '../../printing/printingApi';
 import { receiptDocument } from '@indyzai/feature-printers/receiptDocument';
 import { BillingModeBadge } from '@indyzai/feature-billing/native/BillingModeBadge';
 import { ScrapExchangeDialog } from '@indyzai/feature-billing/native/ScrapExchangeDialog';
-import { canAcceptScrapExchange } from '@indyzai/feature-scrap/permissions';
 import { showSnackbar } from '@indyzai/pos-ui-native/snackbar';
 import { usePermissions } from '@indyzai/pos-auth/permissions';
 import { formatCurrency } from '@indyzai/pos-ui-native/currency';
@@ -131,8 +131,8 @@ export function BaseBillingLayout({
   const [recordingPettyCash, setRecordingPettyCash] = useState(false);
   const [printingReceipt, setPrintingReceipt] = useState(false);
   const [scrapOpen, setScrapOpen] = useState(false);
-  const [scrapProducts, setScrapProducts] = useState<Product[]>([]);
-  const [loadingScrapProducts, setLoadingScrapProducts] = useState(false);
+  const [scrapKinds, setScrapKinds] = useState<ScrapKind[]>([]);
+  const [loadingScrapKinds, setLoadingScrapKinds] = useState(false);
   const [scrapExchange, setScrapExchange] = useState<ScrapExchange>();
   const [cartOpen, setCartOpen] = useState(false);
   const [cartPage, setCartPage] = useState<CartPage>('cart');
@@ -264,7 +264,7 @@ export function BaseBillingLayout({
     setCustomer(undefined);
     setCategory('All');
     setScrapExchange(undefined);
-    setScrapProducts([]);
+    setScrapKinds([]);
     onOrderCleared?.();
   }, [billing.data?.key]);
 
@@ -347,11 +347,19 @@ export function BaseBillingLayout({
           stiffness: 240,
           mass: 0.75,
           useNativeDriver: useNativeAnimationDriver,
-        }).start(() => {
-          cartContentAnimating.current = false;
-        });
+        }).start();
+        // The new page takes taps while it settles.
+        cartContentAnimating.current = false;
       });
     });
+  };
+
+  /** Back from an inner page; a checkout with money already taken stays open and says why. */
+  const leaveCheckout = useRef<(() => boolean) | null>(null);
+  const backToCart = () => {
+    if (cartPage === 'checkout' && leaveCheckout.current?.() === false) return false;
+    replaceCartPage('cart');
+    return true;
   };
 
   const openCartPage = (page: CartPage, openWideDialog: () => void) => {
@@ -371,16 +379,22 @@ export function BaseBillingLayout({
 
   const openScrap = async () => {
     openCartPage('scrap', () => setScrapOpen(true));
-    if (!scrapProducts.length && !loadingScrapProducts) {
-      setLoadingScrapProducts(true);
+    if (!loadingScrapKinds) {
+      setLoadingScrapKinds(true);
       try {
-        setScrapProducts(await billingApi.loadScrapProducts());
+        setScrapKinds(await billingApi.loadScrapKinds());
       } catch (error) {
         showSnackbar('Could not load scrap items', error instanceof Error ? error.message : 'Try again.');
       } finally {
-        setLoadingScrapProducts(false);
+        setLoadingScrapKinds(false);
       }
     }
+  };
+
+  const createScrapKind = async (input: { name: string; unit: string; rate: number }) => {
+    const created = await billingApi.createScrapKind(input);
+    setScrapKinds(await billingApi.loadScrapKinds());
+    return created;
   };
 
   const createQuickProduct = async (input: Parameters<typeof inventoryApi.create>[0]) => {
@@ -406,10 +420,7 @@ export function BaseBillingLayout({
           cartPage !== 'cart' && gesture.dx > 12 && gesture.dx > Math.abs(gesture.dy),
         onPanResponderMove: (_event, gesture) => cartContentTranslateX.setValue(Math.max(0, gesture.dx)),
         onPanResponderRelease: (_event, gesture) => {
-          if (gesture.dx > width * 0.25 || gesture.vx > 0.7) {
-            replaceCartPage('cart');
-            return;
-          }
+          if ((gesture.dx > width * 0.25 || gesture.vx > 0.7) && backToCart()) return;
           Animated.spring(cartContentTranslateX, {
             toValue: 0,
             damping: 22,
@@ -441,9 +452,14 @@ export function BaseBillingLayout({
     if (onBeforeCheckout && !onBeforeCheckout({ cart, customer })) {
       return;
     }
+    if ((scrapExchange?.total ?? 0) > cart.total) {
+      showSnackbar('Scrap is worth more than the bill', 'Lower it, or buy it on the Scrap page instead.');
+      return;
+    }
     openCartPage('checkout', () => setCheckoutOpen(true));
   };
 
+  const payable = Math.max(0, Math.round((cart.total - (scrapExchange?.total || 0)) * 100) / 100);
   const getOrderContext = () => buildOrderContext?.({ cart, customer });
 
   const addStandardProduct = (product: Product) => {
@@ -865,7 +881,7 @@ export function BaseBillingLayout({
                 await holdCurrentOrder();
               }}
               onPettyCash={
-                isEnabled('finance')
+                isEnabled('finance') && can('till.cash')
                   ? () =>
                       billingAllowed
                         ? openCartPage('petty-cash', () => setPettyCashOpen(true))
@@ -882,11 +898,7 @@ export function BaseBillingLayout({
               onClose={cartDocked ? undefined : closeCart}
               currencyCode={currencyCode}
               scrapValue={scrapExchange?.total}
-              onScrap={
-                isEnabled('scrap') && canAcceptScrapExchange(auth.session?.tenant.role)
-                  ? () => void openScrap()
-                  : undefined
-              }
+              onScrap={isEnabled('scrap') && can('scrap.create') ? () => void openScrap() : undefined}
             />
           </View>
         )}
@@ -895,7 +907,7 @@ export function BaseBillingLayout({
         <AppPressable onPress={() => setCartOpen(true)} style={s.wideCart}>
           <Text style={s.wideCartIcon}>🛒</Text>
           <Text style={s.wideCartText}>
-            {cart.itemCount ? `${cart.itemCount} · ${formatCurrency(cart.total, currencyCode, 0)}` : 'Cart'}
+            {cart.itemCount ? `${cart.itemCount} · ${formatCurrency(payable, currencyCode, 0)}` : 'Cart'}
           </Text>
         </AppPressable>
       )}
@@ -922,7 +934,7 @@ export function BaseBillingLayout({
               {cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'}
             </Text>
             <Text style={[s.cartBarTotal, { color: themeColors.text }]}>
-              {formatCurrency(cart.total, currencyCode, 0)}
+              {formatCurrency(payable, currencyCode, 0)}
             </Text>
           </View>
           <AppPressable
@@ -937,7 +949,7 @@ export function BaseBillingLayout({
       )}
       <AppBottomSheetShell
         visible={!isWide && cartOpen}
-        onClose={() => (cartPage === 'cart' ? closeCart() : replaceCartPage('cart'))}
+        onClose={() => (cartPage === 'cart' ? closeCart() : backToCart())}
         dragHandlers={sheetPanResponder.panHandlers}
         animatedStyle={{ transform: [{ translateY: sheetTranslateY }] }}
       >
@@ -967,7 +979,7 @@ export function BaseBillingLayout({
             await holdCurrentOrder();
           }}
           onPettyCash={
-            isEnabled('finance')
+            isEnabled('finance') && can('till.cash')
               ? () => (billingAllowed ? replaceCartPage('petty-cash') : requestCounterDialog())
               : undefined
           }
@@ -981,11 +993,7 @@ export function BaseBillingLayout({
           onClose={closeCart}
           currencyCode={currencyCode}
           scrapValue={scrapExchange?.total}
-          onScrap={
-            isEnabled('scrap') && canAcceptScrapExchange(auth.session?.tenant.role)
-              ? () => void openScrap()
-              : undefined
-          }
+          onScrap={isEnabled('scrap') && can('scrap.create') ? () => void openScrap() : undefined}
           innerContent={
             cartPage === 'cart' ? undefined : (
               <Animated.View
@@ -1020,8 +1028,10 @@ export function BaseBillingLayout({
                 <ScrapExchangeDialog
                   embedded
                   visible={cartPage === 'scrap'}
-                  products={scrapProducts}
-                  loading={loadingScrapProducts}
+                  kinds={scrapKinds}
+                  billTotal={cart.total}
+                  onCreateKind={createScrapKind}
+                  loading={loadingScrapKinds}
                   value={scrapExchange}
                   currencyCode={currencyCode}
                   onChange={setScrapExchange}
@@ -1034,8 +1044,9 @@ export function BaseBillingLayout({
                   denominations={cashDenominations}
                   belowCostWarning={belowCostWarning}
                   embedded
+                  leaveRef={leaveCheckout}
                   visible={cartPage === 'checkout'}
-                  total={Math.max(0, cart.total - (scrapExchange?.total || 0))}
+                  total={payable}
                   itemCount={cart.itemCount}
                   initialMethod={payment}
                   paymentMethods={paymentMethods}
@@ -1050,7 +1061,7 @@ export function BaseBillingLayout({
             )
           }
           innerTitle={cartPageTitles[cartPage]}
-          onInnerBack={() => replaceCartPage('cart')}
+          onInnerBack={backToCart}
         />
       </AppBottomSheetShell>
       <BarcodeScannerModal
@@ -1106,7 +1117,7 @@ export function BaseBillingLayout({
         denominations={cashDenominations}
         belowCostWarning={belowCostWarning}
         visible={isWide && checkoutOpen}
-        total={Math.max(0, cart.total - (scrapExchange?.total || 0))}
+        total={payable}
         itemCount={cart.itemCount}
         initialMethod={payment}
         paymentMethods={paymentMethods}
@@ -1119,8 +1130,10 @@ export function BaseBillingLayout({
       />
       <ScrapExchangeDialog
         visible={isWide && scrapOpen}
-        products={scrapProducts}
-        loading={loadingScrapProducts}
+        kinds={scrapKinds}
+        billTotal={cart.total}
+        onCreateKind={createScrapKind}
+        loading={loadingScrapKinds}
         value={scrapExchange}
         currencyCode={currencyCode}
         onChange={setScrapExchange}

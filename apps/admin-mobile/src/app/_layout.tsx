@@ -81,10 +81,11 @@ function RootNavigator() {
       }
       return;
     }
+    // Without the store's details its switches look off: judge a page once they are here.
     if (
       !initializing &&
       authenticated &&
-      session &&
+      session?.organization &&
       !publicRoutes.includes(normalizedPath) &&
       normalizedPath !== '/profile'
     ) {
@@ -95,6 +96,7 @@ function RootNavigator() {
           flags,
           session.tenant.role,
           session.user.role,
+          session.organization?.permissions,
         ),
       );
       if (!allowed && normalizedPath !== '/billing') router.replace('/settings');

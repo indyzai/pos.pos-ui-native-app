@@ -17,7 +17,13 @@ export function TabletNavigationPane({ collapsed }: { collapsed: boolean }) {
     <SharedNavigation
       collapsed={collapsed}
       brand={{ title: session?.organization?.name ?? 'IndyzAI POS', subtitle: 'Administration' }}
-      items={visibleNavigationItems(tabletNavigationItems, flags, session?.tenant.role, session?.user.role)}
+      items={visibleNavigationItems(
+        tabletNavigationItems,
+        flags,
+        session?.tenant.role,
+        session?.user.role,
+        session?.organization?.permissions,
+      )}
       isActive={(href) => isNavigationItemActive(pathname, href)}
       onNavigate={(href) => router.replace(href)}
     />

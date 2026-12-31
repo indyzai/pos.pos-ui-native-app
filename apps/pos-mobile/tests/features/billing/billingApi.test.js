@@ -374,25 +374,34 @@ test('catalog refresh maps and persists products for offline billing', async () 
   expect(cache.taxRates).toEqual([{ id: '5', name: 'GST 5%', percentage: 5, isActive: true }]);
 });
 
-test('scrap catalog is retained by bootstrap and loads from local storage while offline', async () => {
+test('scrap kinds come from the saved categories while offline', async () => {
   await applyBootstrapCollections(getActiveDatabase(), {
-    products: [
-      { id: '1', name: 'Tea', price: 10, stock: 5, categoryType: 'INVENTORY' },
-      { id: '2', name: 'Old copper', price: 30, stock: 0, categoryType: 'SCRAP' },
+    categories: [
+      { id: '1', name: 'Snacks', type: 'INVENTORY' },
+      { id: '2', name: 'Old copper', type: 'SCRAP', description: 'unit:kg|rate:30.5' },
     ],
   });
-  const originalFetch = globalThis.fetch;
-  let requests = 0;
-  globalThis.fetch = async () => {
-    requests++;
-    throw new Error('Offline');
+  expect(await billingApi.loadScrapKinds()).toEqual([
+    { id: '2', name: 'Old copper', unit: 'kg', rate: 30.5 },
+  ]);
+});
+test('a kind of scrap goes with its bill and makes no second purchase', async () => {
+  const item = {
+    categoryId: '2',
+    productId: '2',
+    productName: 'Old copper',
+    unit: 'kg',
+    quantity: 0.5,
+    unitPrice: 10,
   };
-  try {
-    expect(await billingApi.loadScrapProducts()).toEqual([
-      expect.objectContaining({ id: '2', name: 'Old copper', price: 30, categoryType: 'SCRAP' }),
-    ]);
-    expect(requests).toBe(0);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  await billingApi.checkout(key, items, {
+    method: 'CASH',
+    scrap: { id: 'SCRAP-kinds', total: 5, items: [item] },
+  });
+  expect(await getActiveDatabase().collection('scrap_purchase_jobs').list()).toEqual([]);
+  expect((await billingApi.load()).cache.queue[0].input).toMatchObject({
+    scrapValue: 5,
+    scrap: [{ categoryId: '2', categoryName: 'Old copper', unit: 'kg', quantity: 0.5, rate: 10 }],
+    payments: [{ paymentMethod: 'CASH', amountPaid: 16 }],
+  });
 });

@@ -10,7 +10,7 @@ import {
   ShoppingCart,
   Users,
 } from 'lucide-react-native';
-import { type Entitlement, hasEntitlement } from '@indyzai/pos-permissions';
+import { heldPermissions } from '@indyzai/pos-permissions';
 import { resolveStoreAccessRole, type StoreAccessRole } from './access';
 import { isRouteFeatureEnabled, type FeatureToggles } from '@indyzai/feature-flags';
 export { resolveStoreAccessRole };
@@ -21,23 +21,26 @@ export type AppNavigationItem = {
   href: Href;
   children?: AppNavigationItem[];
   surfaces?: readonly ('pos' | 'admin')[];
-  entitlement?: Entitlement;
+  /** The auth-service permissions that open the page; any one of them is enough. */
+  permissions?: readonly string[];
 };
 
 export function navigationItemsForRole(
   items: readonly AppNavigationItem[],
   role: StoreAccessRole,
   flags?: FeatureToggles,
+  granted?: readonly string[],
 ) {
+  const held = heldPermissions(role, role, 'pos', granted);
   return items.flatMap((item): AppNavigationItem[] => {
     if (item.children) {
-      const children = navigationItemsForRole(item.children, role, flags);
+      const children = navigationItemsForRole(item.children, role, flags, granted);
       return children.length ? [{ ...item, href: children[0].href, children }] : [];
     }
     if (item.surfaces && !item.surfaces.includes('pos')) return [];
     const path = typeof item.href === 'string' ? item.href : item.href.pathname;
     const visible =
-      (!item.entitlement || hasEntitlement(item.entitlement, role, role, 'pos')) &&
+      (!item.permissions || item.permissions.some((code) => held.includes(code))) &&
       (!flags || isRouteFeatureEnabled(path, flags));
     return visible ? [item] : [];
   });
@@ -45,18 +48,23 @@ export function navigationItemsForRole(
 
 // The counter's pages only. Purchasing, logistics, scrap, reports and business setup live in the admin app.
 const modulePages: AppNavigationItem[] = [
-  { label: 'Products', icon: Package, href: '/inventory', entitlement: 'inventory.view' },
-  { label: 'New sale', icon: ShoppingCart, href: '/billing', entitlement: 'billing.create' },
-  { label: 'Printers', icon: Printer, href: '/printers', entitlement: 'billing.create' },
-  { label: 'Shift history', icon: History, href: '/shifts', entitlement: 'reports.view' },
+  {
+    label: 'Products',
+    icon: Package,
+    href: '/inventory',
+    permissions: ['product.manage', 'price.manage', 'stock.adjust'],
+  },
+  { label: 'New sale', icon: ShoppingCart, href: '/billing', permissions: ['sales.create'] },
+  { label: 'Printers', icon: Printer, href: '/printers', permissions: ['sales.create', 'counter.manage'] },
+  { label: 'Shift history', icon: History, href: '/shifts', permissions: ['till.daily_close'] },
   {
     label: 'Stock count',
     icon: ClipboardCheck,
     href: '/inventory-reconciliation',
-    entitlement: 'inventory.reconcile',
+    permissions: ['stock.count'],
   },
-  { label: 'Customers', icon: Users, href: '/customers', entitlement: 'billing.create' },
-  { label: 'Orders', icon: ReceiptText, href: '/orders', entitlement: 'reports.view' },
+  { label: 'Customers', icon: Users, href: '/customers', permissions: ['party.manage'] },
+  { label: 'Orders', icon: ReceiptText, href: '/orders', permissions: ['sales.view_all', 'sales.refund'] },
   { label: 'General', icon: Settings, href: '/settings' },
 ];
 

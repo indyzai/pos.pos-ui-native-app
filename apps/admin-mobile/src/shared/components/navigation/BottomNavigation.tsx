@@ -14,7 +14,7 @@ export function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
   const { session } = useAuthSession();
-  const roleArgs = [session?.tenant.role, session?.user.role] as const;
+  const roleArgs = [session?.tenant.role, session?.user.role, session?.organization?.permissions] as const;
   return (
     <SharedNavigation
       sectioned

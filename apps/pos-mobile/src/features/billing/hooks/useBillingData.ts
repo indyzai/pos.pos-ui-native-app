@@ -105,7 +105,7 @@ export function useBillingData(businessTypeOverride?: BillingMode) {
       cache: {
         products: localProducts.items
           .map((record) => record.payload)
-          .filter((product) => product.categoryType !== 'SCRAP'),
+          .filter((product) => product.categoryType !== 'SCRAP' && product.isActive !== false),
         customers: localCustomers.items
           .map((record) => record.payload)
           .filter((customer) => customer.type === 'CUSTOMER'),

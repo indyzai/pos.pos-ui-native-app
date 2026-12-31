@@ -7,7 +7,8 @@ describe('POS app access', () => {
     expect(canAccessApp('MANAGER')).toBe(true);
     expect(canAccessApp('member', 'cashier')).toBe(true);
     expect(canAccessApp('member', 'ROLE_MANAGER')).toBe(true);
-    expect(canAccessApp('member', 'user')).toBe(false);
+    // Auth gives every member selling rights.
+    expect(canAccessApp('member', 'user')).toBe(true);
     expect(canAccessApp('guest')).toBe(false);
     expect(canAccessApp('owner')).toBe(true);
     expect(canAccessApp('cashier', 'superadmin')).toBe(true);

@@ -18,6 +18,7 @@ import { AppHeaderProvider } from '@indyzai/pos-ui-native';
 import { TabletNavigationPane } from '../shared/components/navigation/TabletNavigationPane';
 import { SnackbarProvider } from '@indyzai/pos-ui-native/snackbar';
 import { AppPaperProvider } from '@indyzai/pos-ui-native';
+import { showSnackbar } from '@indyzai/pos-ui-native/snackbar';
 import { useFeatureToggles } from '@indyzai/feature-flags/react';
 import {
   moreNavigationItems,
@@ -82,19 +83,27 @@ function RootNavigator() {
       }
       return;
     }
+    // Without the store's details its switches look off: judge a page once they are here.
     if (
       !initializing &&
       authenticated &&
-      session &&
+      session?.organization &&
       !publicRoutes.includes(normalizedPath) &&
       normalizedPath !== '/profile'
     ) {
       const role = resolveStoreAccessRole(session.tenant.role, session.user.role);
-      const allowed = isNavigationRouteAllowed(
-        normalizedPath,
-        navigationItemsForRole([...primaryNavigationItems, ...moreNavigationItems], role, flags),
+      const items = navigationItemsForRole(
+        [...primaryNavigationItems, ...moreNavigationItems],
+        role,
+        flags,
+        session.organization?.permissions,
       );
-      if (!allowed) router.replace('/billing');
+      if (!isNavigationRouteAllowed(normalizedPath, items)) {
+        const home = items[0].href;
+        if (home === '/settings')
+          showSnackbar('No access yet', 'Ask the owner to give you a role in this business.');
+        router.replace(home);
+      }
     }
   }, [authenticated, initializing, pathname, router, session, flags]);
   const headerHidden = [

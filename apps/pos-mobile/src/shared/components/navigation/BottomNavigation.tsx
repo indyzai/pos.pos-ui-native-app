@@ -18,8 +18,13 @@ export function BottomNavigation() {
   const role = resolveStoreAccessRole(session?.tenant.role, session?.user.role);
   return (
     <SharedNavigation
-      primaryItems={navigationItemsForRole(primaryNavigationItems, role, flags)}
-      moreItems={navigationItemsForRole(moreNavigationItems, role, flags)}
+      primaryItems={navigationItemsForRole(
+        primaryNavigationItems,
+        role,
+        flags,
+        session?.organization?.permissions,
+      )}
+      moreItems={navigationItemsForRole(moreNavigationItems, role, flags, session?.organization?.permissions)}
       isActive={(href) => isNavigationItemActive(pathname, href)}
       onNavigate={(href) => router.replace(href)}
     />

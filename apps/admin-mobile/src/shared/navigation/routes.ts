@@ -43,16 +43,17 @@ export function visibleNavigationItems(
   flags: FeatureToggles,
   tenantRole?: unknown,
   accountRole?: unknown,
+  granted?: readonly string[],
 ) {
   return items.flatMap((item): AppNavigationItem[] => {
     if (item.children) {
-      const children = visibleNavigationItems(item.children, flags, tenantRole, accountRole);
+      const children = visibleNavigationItems(item.children, flags, tenantRole, accountRole, granted);
       return children.length ? [{ ...item, href: children[0].href, children }] : [];
     }
     if (item.surfaces && !item.surfaces.includes('admin')) return [];
     const visible =
       isRouteFeatureEnabled(typeof item.href === 'string' ? item.href : item.href.pathname, flags) &&
-      (!item.entitlement || hasEntitlement(item.entitlement, tenantRole, accountRole, 'admin'));
+      (!item.entitlement || hasEntitlement(item.entitlement, tenantRole, accountRole, 'admin', granted));
     return visible ? [item] : [];
   });
 }
