@@ -5,6 +5,7 @@ import type { Product } from '@indyzai/feature-billing/types/billing';
 import { useFeatureToggles } from '@indyzai/feature-flags/react';
 import { useAuthSession } from '@indyzai/pos-auth/session';
 import { useRestaurantTables } from '../../restaurant/useRestaurantTables';
+import { useModifierGroups } from '../../restaurant/useModifierGroups';
 import { RestaurantTableSelector } from '../../restaurant/RestaurantTableSelector';
 import {
   RestaurantOrderModeSelector,
@@ -20,6 +21,7 @@ export function RestaurantBillingScreen({ mode }: { mode: BillingModeConfig }) {
   const branchId = auth.session?.organization?.activeSession?.branchId;
   const restaurantTables = useRestaurantTables(true, branchId);
 
+  const modifierGroups = useModifierGroups();
   const [restaurantOrderMode, setRestaurantOrderMode] = useState<RestaurantOrderMode>('DINE_IN');
   const [restaurantTable, setRestaurantTable] = useState<RestaurantTable>();
   const [restaurantProduct, setRestaurantProduct] = useState<Product>();
@@ -81,6 +83,7 @@ export function RestaurantBillingScreen({ mode }: { mode: BillingModeConfig }) {
           onClose={() => setRestaurantProduct(undefined)}
           onAdd={cart.addItem}
           currencyCode={currencyCode}
+          modifierGroups={modifierGroups}
         />
       )}
     />

@@ -1039,6 +1039,8 @@ export function BaseBillingLayout({
                 />
                 <CheckoutDialog
                   customerName={customer?.name}
+                  customerCredit={customer}
+                  canExceedCreditLimit={can('manager.actions')}
                   onSelectCustomer={isEnabled('customers') ? () => replaceCartPage('customer') : undefined}
                   onHold={holdCheckout}
                   denominations={cashDenominations}
@@ -1105,6 +1107,8 @@ export function BaseBillingLayout({
       />
       <CheckoutDialog
         customerName={customer?.name}
+        customerCredit={customer}
+        canExceedCreditLimit={can('manager.actions')}
         onSelectCustomer={
           isEnabled('customers')
             ? () => {

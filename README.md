@@ -73,6 +73,17 @@ sequentially to avoid CocoaPods cache collisions. `--no-clean` preserves existin
 native project settings for routine prebuilds; major SDK upgrades require fresh
 native templates and restoring any local signing settings.
 
+### Install on an iPhone over USB
+
+```bash
+make ios-setup    # once: Node 24 and CocoaPods, in your user folder
+make ios-check    # tools, signing team and connected iPhone
+make ios-device   # build, sign and install both apps
+```
+
+Signing with a free Apple account, single-app targets, and troubleshooting:
+[iPhone install guide](docs/ios-device.md).
+
 ## Browser end-to-end tests
 
 Playwright projects cover the sibling React app and both React Native Web apps,
